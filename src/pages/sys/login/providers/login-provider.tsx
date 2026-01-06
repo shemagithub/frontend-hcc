@@ -1,0 +1,36 @@
+import { createContext, type PropsWithChildren, useContext, useMemo, useState } from "react";
+
+export enum LoginStateEnum {
+	LOGIN = 0,
+	REGISTER = 1,
+	RESET_PASSWORD = 2,
+}
+
+interface LoginStateContextType {
+	loginState: LoginStateEnum;
+	setLoginState: (loginState: LoginStateEnum) => void;
+	backToLogin: () => void;
+}
+const LoginStateContext = createContext<LoginStateContextType>({
+	loginState: LoginStateEnum.LOGIN,
+	setLoginState: () => {},
+	backToLogin: () => {},
+});
+
+export function useLoginStateContext() {
+	const context = useContext(LoginStateContext);
+	return context;
+}
+
+export function LoginProvider({ children }: PropsWithChildren) {
+	const [loginState, setLoginState] = useState(LoginStateEnum.LOGIN);
+
+	function backToLogin() {
+		setLoginState(LoginStateEnum.LOGIN);
+	}
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: loginState is the only dependency needed
+	const value: LoginStateContextType = useMemo(() => ({ loginState, setLoginState, backToLogin }), [loginState]);
+
+	return <LoginStateContext.Provider value={value}>{children}</LoginStateContext.Provider>;
+}

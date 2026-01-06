@@ -1,0 +1,170 @@
+{
+	"sys": {
+		"api": {
+			"apiRequestFailed": "The interface request failed, please try again later!",
+			"apiTimeoutMessage": "The interface request timed out, please refresh the page and try again!",
+			"errMsg401": "The user does not have permission (token, user name, password error)!",
+			"errMsg403": "The user is authorized, but access is forbidden!",
+			"errMsg404": "Network request error, the resource was not found!",
+			"errMsg405": "Network request error, request method not allowed!",
+			"errMsg408": "Network request timed out!",
+			"errMsg500": "Server error, please contact the administrator!",
+			"errMsg501": "The network is not implemented!",
+			"errMsg502": "Network Error!",
+			"errMsg503": "The service is unavailable, the server is temporarily overloaded or maintained!",
+			"errMsg504": "Network timeout!",
+			"errMsg505": "The http version does not support the request!",
+			"errorMessage": "The operation failed, the system is abnormal!",
+			"errorTip": "Error Tip",
+			"networkException": "network anomaly",
+			"networkExceptionMsg": "Please check if your network connection is normal! The network is abnormal",
+			"operationFailed": "Operation failed",
+			"operationSuccess": "Operation Success",
+			"successTip": "Success Tip",
+			"timeoutMessage": "Login timed out, please log in again!"
+		},
+		"docs": "Document",
+		"login": {
+			"accountPlaceholder": "Please input username",
+			"backSignIn": "Back sign in",
+			"confirmPassword": "Confirm Password",
+			"confirmPasswordPlaceholder": "Please input confirm password",
+			"diffPwd": "The two passwords are inconsistent",
+			"email": "Email",
+			"emaildPlaceholder": "Please input email",
+			"forgetFormSecondTitle": "Please enter the email address associated with your account and We will email you a link to reset your password.",
+			"forgetFormTitle": "Reset password",
+			"forgetPassword": "Forget Password?",
+			"loginButton": "Sign in",
+			"loginSuccessDesc": "Welcome back",
+			"loginSuccessTitle": "Login successful",
+			"logout": "Logout",
+			"password": "Password",
+			"passwordPlaceholder": "Please input password",
+			"policy": "I agree to the xxx Privacy Policy",
+			"policyPlaceholder": "Register after checking",
+			"privacyPolicy": " Privacy policy ",
+			"registerAndAgree": "By signing up, I agree to",
+			"registerButton": "Sign up",
+			"rememberMe": "Remember me",
+			"sendEmailButton": "Send Email",
+			"signInDesc": "Enter your personal details and get started!",
+			"signInFormTitle": "Login to your account",
+			"signInPrimaryTitle": "Hi, Welcome Back",
+			"signInSecondTitle": "Backstage management system",
+			"signInTitle": "",
+			"signUpFormTitle": "Sign up",
+			"termsOfService": " Terms of service ",
+			"userName": "Username",
+			"signInFormDescription": "Enter your username to login to your account",
+			"noAccount": "Don't have an account?"
+		},
+		"nav": {
+			"dashboard": {
+				"overview": "Dashboard"
+			},
+			"project_management": "Project Management",
+			"projects": {
+				"dashboard": "Project Dashboard",
+				"opportunities": "Opportunities",
+				"eoi": "Expression of Interest",
+				"proposal": "Proposals",
+				"implementation": "Implementation",
+				"fund_requests": "Fund Requests",
+				"all": "All Projects",
+				"manage": "Manage Projects",
+				"create": "Create Project",
+				"timelines": "Project Timelines",
+				"tasks": "Task Management",
+				"documents": "Documents"
+			},
+			"team_management": "Team Management",
+			"teams": {
+				"members": "Team Members",
+				"clients": "Clients",
+				"drivers": "Drivers",
+				"staff_users": "Staff Users",
+				"create_staff": "Create Staff User",
+				"staff_roles": "Staff Roles",
+				"departments": "Departments",
+				"create_department": "Create Department",
+				"edit_department": "Manage Departments",
+				"roles": "Roles",
+				"create_role": "Create Role",
+				"edit_role": "Manage Roles"
+			},
+			"transport_logistics": "Transport & Logistics",
+			"transport": {
+				"vehicles": "Vehicle Management",
+				"fuel": "Fuel Tracking",
+				"trips": "Trips & Routes",
+				"maintenance": "Maintenance Records"
+			},
+			"financial_management": "Financial Management",
+			"finance": {
+				"budget": "Budget Planning",
+				"expenses": "Expenses",
+				"invoices": "Invoices & Billing",
+				"reports": "Profit/Loss Reports"
+			},
+			"reporting_analytics": "Reporting & Analytics",
+			"reports": {
+				"progress": "Project Progress Reports",
+				"fuel": "Fuel & Transport Reports",
+				"financial": "Financial Reports",
+				"export": "Export Data"
+			},
+			"communication": "Communication",
+			"collaboration": {
+				"messages": "Messages / Notifications",
+				"messenger": "Messenger",
+				"client_communication": "Client Communication",
+				"discussion": "Opportunity Discussions"
+			},
+			"system_admin": "System Administration",
+			"settings": {
+				"system": "System Settings",
+				"permissions": "User Roles & Permissions",
+				"integrations": "Integrations"
+			},
+			"support_help": "Support & Help",
+			"support": {
+				"help": "Help / FAQ",
+				"contact": "Contact Support"
+			}
+		},
+		"settings": {
+			"accordion": "Accordion Menu",
+			"breadcrumb": "BreadCrumb",
+			"darkSidebar": "Dark Sidebar",
+			"exitFullscreen": "Exit FullScreen",
+			"family": "Family",
+			"font": "Font",
+			"fullscreen": "FullScreen",
+			"layout": "Layout",
+			"mode": "Mode",
+			"multiTab": "Multi Tab",
+			"page": "Page",
+			"presetThemes": "Presets",
+			"size": "Size",
+			"stretch": "Stretch",
+			"stretchTip": "Only available when the screen width is greater than 1280px (xl)",
+			"title": "Settings"
+		},
+		"tab": {
+			"close": "Close",
+			"closeAll": "Close All",
+			"closeLeft": "Close Left",
+			"closeOthers": "Close Others",
+			"closeRight": "Close Right",
+			"fullscreen": "FullScreen",
+			"refresh": "Refresh"
+		},
+		"finance": "Finance",
+		"transactions": "Transactions",
+		"budget_reports": "Budget & Reports",
+		"projects_contracts": "Projects & Contracts",
+		"stakeholders": "Stakeholders",
+		"system_settings": "System & Settings"
+	}
+}
