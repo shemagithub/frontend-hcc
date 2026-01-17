@@ -214,6 +214,48 @@ export const logisticNavData = [
 		],
 	},
 	{
+		name: "sys.nav.ai_super_agents",
+		items: [
+			{
+				title: "AI Super Agents™️ Configuration",
+				path: "/logistic/ai-super-agents",
+				icon: <Icon icon="solar:magic-stick-3-bold-duotone" size="24" />,
+				children: [
+					{
+						title: "Configuration",
+						path: "/logistic/ai-super-agents",
+						icon: <Icon icon="solar:settings-bold-duotone" size="20" />,
+					},
+					{
+						title: "Invoice Checker",
+						path: "/logistic/ai-super-agents/invoice-checker",
+						icon: <Icon icon="solar:document-check-bold-duotone" size="20" />,
+					},
+					{
+						title: "Proposal Builder",
+						path: "/logistic/ai-super-agents/proposal-builder",
+						icon: <Icon icon="solar:document-add-bold-duotone" size="20" />,
+					},
+					{
+						title: "Contract Analyzer",
+						path: "/logistic/ai-super-agents/contract-analyzer",
+						icon: <Icon icon="solar:document-text-bold-duotone" size="20" />,
+					},
+					{
+						title: "Project Health Dashboard",
+						path: "/logistic/ai-super-agents/project-health",
+						icon: <Icon icon="solar:chart-square-bold-duotone" size="20" />,
+					},
+				],
+			},
+			{
+				title: "sys.nav.brain_ai_assistant",
+				path: "/logistic/brain-ai-assistant",
+				icon: <Icon icon="solar:brain-bold-duotone" size="24" />,
+			},
+		],
+	},
+	{
 		name: "sys.nav.settings",
 		items: [
 			{

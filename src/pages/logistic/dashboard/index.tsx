@@ -12,6 +12,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ScrollArea } from "@/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/ui/avatar";
 import vehicleService from "@/api/services/vehicleService";
+import {
+	CostDonutChart,
+	ComparisonBarChart,
+	UsageAreaChart,
+	HorizontalBarChart,
+	GaugeChart,
+	ProgressBarsChart,
+} from "@/components/dashboard-charts";
 
 // Mock data - will be replaced with API calls
 const mockFuelLogs = [
@@ -223,6 +231,98 @@ export default function LogisticDashboard() {
 						</Text>
 					</CardContent>
 				</Card>
+			</div>
+
+			{/* Charts Section */}
+			<div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+				{/* Fuel Cost Breakdown */}
+				<CostDonutChart
+					title="Fuel Cost Breakdown"
+					total={actualFuelCost}
+					data={[
+						{
+							label: "Actual Cost",
+							value: actualFuelCost,
+							color: "#ef4444",
+						},
+						{
+							label: "Planned Cost",
+							value: plannedFuelCost,
+							color: "#10b981",
+						},
+					]}
+					currency="$"
+				/>
+
+				{/* Fuel Cost Comparison */}
+				<ComparisonBarChart
+					title="Fuel Cost Comparison"
+					period1={{ label: "Planned", value: plannedFuelCost }}
+					period2={{ label: "Actual", value: actualFuelCost }}
+					currency="$"
+				/>
+
+				{/* Vehicle Status */}
+				<HorizontalBarChart
+					title="Vehicle Status"
+					data={[
+						{ label: "Active", value: activeVehicles },
+						{ label: "Available", value: availableVehicles },
+						{ label: "Maintenance", value: maintenanceVehicles },
+					]}
+					unit="vehicles"
+					showTopNote={true}
+					topNoteText="Active vehicles make up {percentage}% of fleet"
+					color="#3b82f6"
+				/>
+
+				{/* Fuel Usage Trend */}
+				<UsageAreaChart
+					title="Fuel Usage Trend"
+					historicalData={[
+						{ date: "Week 1", value: monthFuelUsed * 0.2 },
+						{ date: "Week 2", value: monthFuelUsed * 0.4 },
+						{ date: "Week 3", value: monthFuelUsed * 0.6 },
+						{ date: "Week 4", value: monthFuelUsed * 0.8 },
+					]}
+					predictedData={[
+						{ date: "Week 5", value: monthFuelUsed },
+					]}
+					historicalLabel="Actual"
+					predictedLabel="Forecast"
+					predictedValue={monthFuelUsed}
+					unit="L"
+				/>
+
+				{/* Fleet Utilization */}
+				<GaugeChart
+					title="Fleet Utilization"
+					value={(activeVehicles / totalVehicles) * 100}
+					maxValue={100}
+					unit="%"
+					color="#3b82f6"
+				/>
+
+				{/* Operational Progress */}
+				<ProgressBarsChart
+					title="Operational Progress"
+					sections={[
+						{
+							label: "Trips Completed",
+							current: tripsCompleted,
+							target: tripsCompleted * 1.2,
+							unit: "trips",
+							showTarget: true,
+						},
+						{
+							label: "Fuel Efficiency",
+							current: actualFuelCost,
+							target: plannedFuelCost,
+							unit: "$",
+							showTarget: true,
+						},
+					]}
+				/>
 			</div>
 
 			{/* Main Content Grid */}

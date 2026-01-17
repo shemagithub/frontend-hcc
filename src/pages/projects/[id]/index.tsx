@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { Text } from "@/ui/typography";
 import { toast } from "sonner";
 import projectService, { type Project as ProjectType, type UpdateProjectRequest } from "@/api/services/projectService";
+import staffService, { type StaffUser } from "@/api/services/staffService";
 import { ScrollArea } from "@/ui/scroll-area";
 
 type Project = ProjectType;
@@ -85,12 +86,39 @@ export default function ProjectDetailsPage() {
 	const [isUpdating, setIsUpdating] = useState(false);
 	const [activeTab, setActiveTab] = useState<string>(searchParams.get("tab") || "view");
 	const [updateForm, setUpdateForm] = useState<Partial<UpdateProjectRequest>>({});
+	const [staffMembers, setStaffMembers] = useState<StaffUser[]>([]);
+	const [isLoadingStaff, setIsLoadingStaff] = useState(false);
+	const [assignedToArray, setAssignedToArray] = useState<string[]>([]);
 
 	useEffect(() => {
 		if (id) {
 			fetchProject();
 		}
+		loadStaffMembers();
 	}, [id]);
+
+	const loadStaffMembers = async () => {
+		try {
+			setIsLoadingStaff(true);
+			const response = await staffService.getStaffList({ limit: 100 });
+			
+			if (response && typeof response === 'object') {
+				if ('success' in response && (response as any).success) {
+					const backendResponse = response as any;
+					const staffData = backendResponse.data;
+					if (Array.isArray(staffData)) {
+						setStaffMembers(staffData);
+					}
+				} else if (Array.isArray(response)) {
+					setStaffMembers(response);
+				}
+			}
+		} catch (error: any) {
+			console.error('Error loading staff members:', error);
+		} finally {
+			setIsLoadingStaff(false);
+		}
+	};
 
 	useEffect(() => {
 		const tab = searchParams.get("tab") || "view";
@@ -122,7 +150,16 @@ export default function ProjectDetailsPage() {
 					priority: projectData.priority,
 					description: projectData.description || undefined,
 					location: projectData.location || undefined,
+					assignedTo: projectData.assignedTo || undefined,
 				});
+				
+				// Parse assignedTo string to array for multi-select
+				if (projectData.assignedTo) {
+					const assignedArray = projectData.assignedTo.split(',').map(email => email.trim()).filter(Boolean);
+					setAssignedToArray(assignedArray);
+				} else {
+					setAssignedToArray([]);
+				}
 			} else {
 				console.error("Invalid project data:", response);
 				toast.error("Project not found or invalid data format");
@@ -152,6 +189,13 @@ export default function ProjectDetailsPage() {
 		try {
 			const idToUse = project.dbId || project.id || id;
 			const updateData: any = { ...updateForm };
+			
+			// Convert assignedTo array to comma-separated string
+			if (assignedToArray.length > 0) {
+				updateData.assignedTo = assignedToArray.join(",");
+			} else {
+				updateData.assignedTo = undefined;
+			}
 			
 			// Remove fields that shouldn't be updated
 			delete updateData.id;
@@ -253,6 +297,20 @@ export default function ProjectDetailsPage() {
 											<div>
 												<Label className="text-sm font-medium">Team Size</Label>
 												<p className="text-sm text-muted-foreground">{project.teamSize || 0} members</p>
+											</div>
+											<div>
+												<Label className="text-sm font-medium">Assigned To</Label>
+												{project.assignedTo ? (
+													<div className="flex flex-wrap gap-2 mt-1">
+														{project.assignedTo.split(',').map((email, idx) => (
+															<Badge key={idx} variant="outline" className="text-xs">
+																{email.trim()}
+															</Badge>
+														))}
+													</div>
+												) : (
+													<p className="text-sm text-muted-foreground">-</p>
+												)}
 											</div>
 										</div>
 									</div>
@@ -558,6 +616,70 @@ export default function ProjectDetailsPage() {
 												onChange={(e) => setUpdateForm({ ...updateForm, description: e.target.value || undefined })}
 												rows={6}
 											/>
+										</div>
+									</div>
+
+									{/* Assigned To */}
+									<div className="space-y-4">
+										<h3 className="text-lg font-medium">Assignment</h3>
+										<div className="space-y-2">
+											<Label htmlFor="edit-assignedTo">Assigned To</Label>
+											<div className="border rounded-md p-3 max-h-48 overflow-y-auto space-y-2">
+												{isLoadingStaff ? (
+													<p className="text-sm text-muted-foreground">Loading staff members...</p>
+												) : staffMembers.length === 0 ? (
+													<p className="text-sm text-muted-foreground">No staff members available</p>
+												) : (
+													staffMembers.map((staff) => {
+														const isSelected = assignedToArray.includes(staff.email);
+														return (
+															<div
+																key={staff.id}
+																className={`flex items-center gap-3 p-2 rounded-md transition-colors ${
+																	isSelected
+																		? "bg-primary/10 border border-primary cursor-pointer"
+																		: "hover:bg-muted border border-transparent cursor-pointer"
+																}`}
+																onClick={() => {
+																	const currentAssigned = [...assignedToArray];
+																	if (isSelected) {
+																		const index = currentAssigned.indexOf(staff.email);
+																		if (index > -1) {
+																			currentAssigned.splice(index, 1);
+																		}
+																	} else {
+																		currentAssigned.push(staff.email);
+																	}
+																	setAssignedToArray(currentAssigned);
+																}}
+															>
+																<div
+																	className={`w-4 h-4 rounded border-2 flex items-center justify-center ${
+																		isSelected ? "border-primary bg-primary" : "border-muted-foreground"
+																	}`}
+																>
+																	{isSelected && (
+																		<Icon icon="solar:check-bold-duotone" className="h-3 w-3 text-primary-foreground" />
+																	)}
+																</div>
+																<div className="flex-1">
+																	<p className="text-sm font-medium">
+																		{staff.firstName} {staff.lastName}
+																	</p>
+																	{staff.position && (
+																		<p className="text-xs text-muted-foreground">{staff.position}</p>
+																	)}
+																</div>
+															</div>
+														);
+													})
+												)}
+											</div>
+											{assignedToArray.length > 0 && (
+												<p className="text-xs text-muted-foreground mt-2">
+													{assignedToArray.length} staff member{assignedToArray.length !== 1 ? "s" : ""} selected
+												</p>
+											)}
 										</div>
 									</div>
 

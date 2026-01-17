@@ -3,167 +3,306 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { Input } from "@/ui/input";
+import { Label } from "@/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Text, Title } from "@/ui/typography";
-import { useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
+import driverService, { type Driver, type CreateDriverRequest, type UpdateDriverRequest } from "@/api/services/driverService";
+import staffService, { type StaffUser } from "@/api/services/staffService";
+import vehicleService, { type Vehicle } from "@/api/services/vehicleService";
+import projectService, { type Project } from "@/api/services/projectService";
 
-// Mock data for drivers
-const driversData = [
-	{
-		id: "1",
-		name: "Mike Johnson",
-		licenseNumber: "DL-123456789",
-		phone: "+1 (555) 345-6789",
-		email: "mike.johnson@company.com",
-		status: "Active",
-		assignedVehicle: "Truck-001",
-		assignedProject: "Highway Construction Phase 1",
-		joinDate: "2023-06-10",
-		totalTrips: 156,
-		totalDistance: "2,450 km",
-		fuelConsumption: "485L",
-		performance: {
-			reliability: 95,
-			punctuality: 92,
-			fuelEfficiency: 88,
-		},
-		lastTrip: "2024-02-14",
-	},
-	{
-		id: "2",
-		name: "Alex Rodriguez",
-		licenseNumber: "DL-987654321",
-		phone: "+1 (555) 456-7890",
-		email: "alex.rodriguez@company.com",
-		status: "Active",
-		assignedVehicle: "Van-002",
-		assignedProject: "Bridge Renovation Project",
-		joinDate: "2023-08-15",
-		totalTrips: 89,
-		totalDistance: "1,680 km",
-		fuelConsumption: "320L",
-		performance: {
-			reliability: 98,
-			punctuality: 95,
-			fuelEfficiency: 92,
-		},
-		lastTrip: "2024-02-13",
-	},
-	{
-		id: "3",
-		name: "Tom Wilson",
-		licenseNumber: "DL-456789123",
-		phone: "+1 (555) 567-8901",
-		email: "tom.wilson@company.com",
-		status: "On Leave",
-		assignedVehicle: "Truck-003",
-		assignedProject: "Road Maintenance Program",
-		joinDate: "2023-04-12",
-		totalTrips: 203,
-		totalDistance: "3,120 km",
-		fuelConsumption: "620L",
-		performance: {
-			reliability: 90,
-			punctuality: 88,
-			fuelEfficiency: 85,
-		},
-		lastTrip: "2024-02-05",
-	},
-	{
-		id: "4",
-		name: "Sarah Davis",
-		licenseNumber: "DL-789123456",
-		phone: "+1 (555) 678-9012",
-		email: "sarah.davis@company.com",
-		status: "Active",
-		assignedVehicle: "Van-004",
-		assignedProject: "New Infrastructure Development",
-		joinDate: "2023-09-20",
-		totalTrips: 67,
-		totalDistance: "1,200 km",
-		fuelConsumption: "240L",
-		performance: {
-			reliability: 97,
-			punctuality: 96,
-			fuelEfficiency: 94,
-		},
-		lastTrip: "2024-02-14",
-	},
-	{
-		id: "5",
-		name: "David Brown",
-		licenseNumber: "DL-321654987",
-		phone: "+1 (555) 789-0123",
-		email: "david.brown@company.com",
-		status: "Inactive",
-		assignedVehicle: "None",
-		assignedProject: "None",
-		joinDate: "2022-11-05",
-		totalTrips: 0,
-		totalDistance: "0 km",
-		fuelConsumption: "0L",
-		performance: {
-			reliability: 0,
-			punctuality: 0,
-			fuelEfficiency: 0,
-		},
-		lastTrip: "N/A",
-	},
-];
-
-const statusOptions = ["All Status", "Active", "On Leave", "Inactive"];
-const vehicleOptions = ["All Vehicles", "Truck-001", "Van-002", "Truck-003", "Van-004", "None"];
-const projectOptions = [
-	"All Projects",
-	"Highway Construction Phase 1",
-	"Bridge Renovation Project",
-	"Road Maintenance Program",
-	"New Infrastructure Development",
-	"None",
-];
+const statusOptions = ["all", "active", "on_leave", "inactive"];
 
 export default function Drivers() {
 	const [searchTerm, setSearchTerm] = useState("");
-	const [statusFilter, setStatusFilter] = useState("All Status");
-	const [vehicleFilter, setVehicleFilter] = useState("All Vehicles");
-	const [projectFilter, setProjectFilter] = useState("All Projects");
+	const [statusFilter, setStatusFilter] = useState("all");
+	const [vehicleFilter, setVehicleFilter] = useState("all");
+	const [projectFilter, setProjectFilter] = useState("all");
 	const [showAddDriver, setShowAddDriver] = useState(false);
-	const [editingDriver, setEditingDriver] = useState(null);
+	const [showEditDriver, setShowEditDriver] = useState(false);
+	const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 	const [showPerformance, setShowPerformance] = useState<string | null>(null);
+	const [isLoading, setIsLoading] = useState(false);
+	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [drivers, setDrivers] = useState<Driver[]>([]);
+	const [staffMembers, setStaffMembers] = useState<StaffUser[]>([]);
+	const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+	const [projects, setProjects] = useState<Project[]>([]);
+	const [selectedDriver, setSelectedDriver] = useState<Driver | null>(null);
+	const [stats, setStats] = useState({ total: 0, active: 0, onLeave: 0, inactive: 0, totalTrips: 0, totalDistance: 0, totalFuelConsumption: 0 });
+
+	const [formData, setFormData] = useState<CreateDriverRequest>({
+		staffId: 0,
+		licenseNumber: "",
+		licenseExpiry: "",
+		assignedVehicleId: undefined,
+		assignedProjectId: undefined,
+		joinDate: new Date().toISOString().split('T')[0],
+		status: "active",
+		notes: "",
+	});
+
+	// Load data on mount
+	useEffect(() => {
+		loadDrivers();
+		loadStaffMembers();
+		loadVehicles();
+		loadProjects();
+	}, []);
+
+	const loadDrivers = async () => {
+		try {
+			setIsLoading(true);
+			const response = await driverService.getDrivers({ limit: 1000 });
+			if (response.success && response.data) {
+				setDrivers(response.data);
+				if (response.stats) {
+					setStats({
+						total: response.stats.total || 0,
+						active: response.stats.active || 0,
+						onLeave: response.stats.onLeave || 0,
+						inactive: response.stats.inactive || 0,
+						totalTrips: response.stats.totalTrips || 0,
+						totalDistance: response.stats.totalDistance || 0,
+						totalFuelConsumption: response.stats.totalFuelConsumption || 0,
+					});
+				}
+			}
+		} catch (error: any) {
+			console.error("Error loading drivers:", error);
+			toast.error(error.message || "Failed to load drivers");
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const loadStaffMembers = async () => {
+		try {
+			const response = await staffService.getStaffList({ limit: 1000 });
+			if (response.success && response.staff) {
+				setStaffMembers(response.staff);
+			}
+		} catch (error: any) {
+			console.error("Error loading staff members:", error);
+		}
+	};
+
+	const loadVehicles = async () => {
+		try {
+			const response = await vehicleService.getVehicles({ limit: 1000 });
+			if (response.success && response.data) {
+				setVehicles(response.data);
+			}
+		} catch (error: any) {
+			console.error("Error loading vehicles:", error);
+		}
+	};
+
+	const loadProjects = async () => {
+		try {
+			const response = await projectService.getProjects({ limit: 1000 });
+			if (response.success && response.data) {
+				setProjects(response.data);
+			}
+		} catch (error: any) {
+			console.error("Error loading projects:", error);
+		}
+	};
+
+	const handleCreateDriver = async (e: React.FormEvent) => {
+		e.preventDefault();
+		
+		if (!formData.staffId || !formData.licenseNumber || !formData.joinDate) {
+			toast.error("Please fill in all required fields");
+			return;
+		}
+
+		try {
+			setIsSubmitting(true);
+			const response = await driverService.createDriver(formData);
+			if (response.success) {
+				toast.success("Driver created successfully");
+				setShowAddDriver(false);
+				resetForm();
+				loadDrivers();
+			} else {
+				toast.error(response.message || "Failed to create driver");
+			}
+		} catch (error: any) {
+			console.error("Error creating driver:", error);
+			toast.error(error.message || "Failed to create driver");
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
+	const handleUpdateDriver = async (e: React.FormEvent) => {
+		e.preventDefault();
+		
+		if (!selectedDriver) return;
+
+		if (!formData.licenseNumber || !formData.joinDate) {
+			toast.error("Please fill in all required fields");
+			return;
+		}
+
+		try {
+			setIsSubmitting(true);
+			const idToUse = selectedDriver.dbId || selectedDriver.id;
+			const updateData: UpdateDriverRequest = {
+				licenseNumber: formData.licenseNumber,
+				licenseExpiry: formData.licenseExpiry || undefined,
+				assignedVehicleId: formData.assignedVehicleId || null,
+				assignedProjectId: formData.assignedProjectId || null,
+				joinDate: formData.joinDate,
+				status: formData.status,
+				notes: formData.notes || undefined,
+			};
+			
+			const response = await driverService.updateDriver(idToUse, updateData);
+			if (response.success) {
+				toast.success("Driver updated successfully");
+				setShowEditDriver(false);
+				setSelectedDriver(null);
+				resetForm();
+				loadDrivers();
+			} else {
+				toast.error(response.message || "Failed to update driver");
+			}
+		} catch (error: any) {
+			console.error("Error updating driver:", error);
+			toast.error(error.message || "Failed to update driver");
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
+	const handleDeleteDriver = async () => {
+		if (!selectedDriver) return;
+
+		try {
+			setIsSubmitting(true);
+			const idToUse = selectedDriver.dbId || selectedDriver.id;
+			const response = await driverService.deleteDriver(idToUse);
+			if (response.success) {
+				toast.success("Driver deleted successfully");
+				setShowDeleteDialog(false);
+				setSelectedDriver(null);
+				loadDrivers();
+			} else {
+				toast.error(response.message || "Failed to delete driver");
+			}
+		} catch (error: any) {
+			console.error("Error deleting driver:", error);
+			toast.error(error.message || "Failed to delete driver");
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
+	const resetForm = () => {
+		setFormData({
+			staffId: 0,
+			licenseNumber: "",
+			licenseExpiry: "",
+			assignedVehicleId: undefined,
+			assignedProjectId: undefined,
+			joinDate: new Date().toISOString().split('T')[0],
+			status: "active",
+			notes: "",
+		});
+	};
+
+	const handleEdit = (driver: Driver) => {
+		setSelectedDriver(driver);
+		setFormData({
+			staffId: driver.staffId,
+			licenseNumber: driver.licenseNumber,
+			licenseExpiry: driver.licenseExpiry || "",
+			assignedVehicleId: driver.assignedVehicleId || undefined,
+			assignedProjectId: driver.assignedProjectId || undefined,
+			joinDate: driver.joinDate,
+			status: driver.status,
+			notes: driver.notes || "",
+		});
+		setShowEditDriver(true);
+	};
+
+	const handleDeleteClick = (driver: Driver) => {
+		setSelectedDriver(driver);
+		setShowDeleteDialog(true);
+	};
 
 	// Filter drivers based on search and filters
-	const filteredDrivers = driversData.filter((driver) => {
+	const filteredDrivers = drivers.filter((driver) => {
 		const matchesSearch =
-			driver.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			driver.licenseNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			driver.email.toLowerCase().includes(searchTerm.toLowerCase());
+			driver.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+			driver.licenseNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+			driver.email?.toLowerCase().includes(searchTerm.toLowerCase());
 
-		const matchesStatus = statusFilter === "All Status" || driver.status === statusFilter;
-		const matchesVehicle = vehicleFilter === "All Vehicles" || driver.assignedVehicle === vehicleFilter;
-		const matchesProject = projectFilter === "All Projects" || driver.assignedProject === projectFilter;
+		const matchesStatus = statusFilter === "all" || driver.status === statusFilter;
+		const matchesVehicle = vehicleFilter === "all" || 
+			(vehicleFilter === "none" && !driver.assignedVehicleId) ||
+			(driver.assignedVehicleId?.toString() === vehicleFilter);
+		const matchesProject = projectFilter === "all" || 
+			(projectFilter === "none" && !driver.assignedProjectId) ||
+			(driver.assignedProjectId?.toString() === projectFilter);
 
 		return matchesSearch && matchesStatus && matchesVehicle && matchesProject;
 	});
 
 	const getStatusColor = (status: string) => {
 		switch (status) {
-			case "Active":
+			case "active":
 				return "bg-green-100 text-green-800";
-			case "On Leave":
+			case "on_leave":
 				return "bg-yellow-100 text-yellow-800";
-			case "Inactive":
+			case "inactive":
 				return "bg-red-100 text-red-800";
 			default:
 				return "bg-gray-100 text-gray-800";
 		}
 	};
 
-	const getPerformanceColor = (score: number) => {
+	const getStatusLabel = (status: string) => {
+		switch (status) {
+			case "active":
+				return "Active";
+			case "on_leave":
+				return "On Leave";
+			case "inactive":
+				return "Inactive";
+			default:
+				return status;
+		}
+	};
+
+	const getPerformanceColor = (score: number | null | undefined) => {
+		if (score === null || score === undefined || isNaN(score)) {
+			return "text-gray-600";
+		}
 		if (score >= 90) return "text-green-600";
 		if (score >= 80) return "text-yellow-600";
 		if (score >= 70) return "text-orange-600";
 		return "text-red-600";
+	};
+
+	const formatDistance = (km: number | null | undefined) => {
+		if (km === null || km === undefined || isNaN(km)) {
+			return "0 km";
+		}
+		return `${km.toLocaleString()} km`;
+	};
+
+	const formatFuel = (liters: number | null | undefined) => {
+		if (liters === null || liters === undefined || isNaN(liters)) {
+			return "0L";
+		}
+		return `${liters.toFixed(1)}L`;
 	};
 
 	return (
@@ -189,7 +328,7 @@ export default function Drivers() {
 						<div className="flex items-center gap-2">
 							<Icon icon="solar:car-bold-duotone" size={24} className="text-blue-500" />
 							<div>
-								<Text className="text-2xl font-bold">{driversData.length}</Text>
+								<Text className="text-2xl font-bold">{stats.total}</Text>
 								<Text variant="body2" className="text-muted-foreground">
 									Total Drivers
 								</Text>
@@ -202,7 +341,7 @@ export default function Drivers() {
 						<div className="flex items-center gap-2">
 							<Icon icon="solar:check-circle-bold-duotone" size={24} className="text-green-500" />
 							<div>
-								<Text className="text-2xl font-bold">{driversData.filter((d) => d.status === "Active").length}</Text>
+								<Text className="text-2xl font-bold">{stats.active}</Text>
 								<Text variant="body2" className="text-muted-foreground">
 									Active
 								</Text>
@@ -215,7 +354,7 @@ export default function Drivers() {
 						<div className="flex items-center gap-2">
 							<Icon icon="solar:route-bold-duotone" size={24} className="text-purple-500" />
 							<div>
-								<Text className="text-2xl font-bold">{driversData.reduce((sum, d) => sum + d.totalTrips, 0)}</Text>
+								<Text className="text-2xl font-bold">{stats.totalTrips}</Text>
 								<Text variant="body2" className="text-muted-foreground">
 									Total Trips
 								</Text>
@@ -228,9 +367,7 @@ export default function Drivers() {
 						<div className="flex items-center gap-2">
 							<Icon icon="solar:fuel-bold-duotone" size={24} className="text-orange-500" />
 							<div>
-								<Text className="text-2xl font-bold">
-									{driversData.reduce((sum, d) => sum + parseInt(d.fuelConsumption), 0)}L
-								</Text>
+								<Text className="text-2xl font-bold">{formatFuel(stats.totalFuelConsumption)}</Text>
 								<Text variant="body2" className="text-muted-foreground">
 									Fuel Used
 								</Text>
@@ -253,25 +390,27 @@ export default function Drivers() {
 							/>
 						</div>
 						<Select value={statusFilter} onValueChange={setStatusFilter}>
-							<SelectTrigger className="w-full md:w-32">
+							<SelectTrigger className="w-full md:w-40">
 								<SelectValue placeholder="Status" />
 							</SelectTrigger>
 							<SelectContent>
 								{statusOptions.map((status) => (
 									<SelectItem key={status} value={status}>
-										{status}
+										{status === "all" ? "All Status" : status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ')}
 									</SelectItem>
 								))}
 							</SelectContent>
 						</Select>
 						<Select value={vehicleFilter} onValueChange={setVehicleFilter}>
-							<SelectTrigger className="w-full md:w-32">
+							<SelectTrigger className="w-full md:w-48">
 								<SelectValue placeholder="Vehicle" />
 							</SelectTrigger>
 							<SelectContent>
-								{vehicleOptions.map((vehicle) => (
-									<SelectItem key={vehicle} value={vehicle}>
-										{vehicle}
+								<SelectItem value="all">All Vehicles</SelectItem>
+								<SelectItem value="none">No Vehicle</SelectItem>
+								{vehicles.map((vehicle) => (
+									<SelectItem key={vehicle.dbId || vehicle.id} value={(vehicle.dbId || vehicle.id).toString()}>
+										{vehicle.plateNumber} - {vehicle.brand} {vehicle.model}
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -281,9 +420,11 @@ export default function Drivers() {
 								<SelectValue placeholder="Project" />
 							</SelectTrigger>
 							<SelectContent>
-								{projectOptions.map((project) => (
-									<SelectItem key={project} value={project}>
-										{project}
+								<SelectItem value="all">All Projects</SelectItem>
+								<SelectItem value="none">No Project</SelectItem>
+								{projects.map((project) => (
+									<SelectItem key={project.dbId || project.id} value={(project.dbId || project.id).toString()}>
+										{project.name}
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -316,272 +457,523 @@ export default function Drivers() {
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{filteredDrivers.map((driver) => (
-									<TableRow key={driver.id}>
-										<TableCell>
-											<div>
-												<Text className="font-semibold">{driver.name}</Text>
-												<Text variant="body2" className="text-muted-foreground">
-													Joined {driver.joinDate}
-												</Text>
-											</div>
-										</TableCell>
-										<TableCell>
-											<div>
-												<Text className="font-medium">{driver.licenseNumber}</Text>
-												<Text variant="body2" className="text-muted-foreground">
-													{driver.email}
-												</Text>
-												<Text variant="body2" className="text-muted-foreground">
-													{driver.phone}
-												</Text>
-											</div>
-										</TableCell>
-										<TableCell>
-											<Badge className={getStatusColor(driver.status)}>{driver.status}</Badge>
-										</TableCell>
-										<TableCell>
-											<div>
-												<Text className="font-medium">{driver.assignedVehicle}</Text>
-												<Text variant="body2" className="text-muted-foreground">
-													{driver.assignedProject}
-												</Text>
-											</div>
-										</TableCell>
-										<TableCell>
-											<div className="space-y-1">
-												<div className="flex items-center justify-between text-sm">
-													<Text>Reliability</Text>
-													<Text className={`font-medium ${getPerformanceColor(driver.performance.reliability)}`}>
-														{driver.performance.reliability}%
-													</Text>
-												</div>
-												<div className="flex items-center justify-between text-sm">
-													<Text>Punctuality</Text>
-													<Text className={`font-medium ${getPerformanceColor(driver.performance.punctuality)}`}>
-														{driver.performance.punctuality}%
-													</Text>
-												</div>
-												<div className="flex items-center justify-between text-sm">
-													<Text>Fuel Efficiency</Text>
-													<Text className={`font-medium ${getPerformanceColor(driver.performance.fuelEfficiency)}`}>
-														{driver.performance.fuelEfficiency}%
-													</Text>
-												</div>
-											</div>
-										</TableCell>
-										<TableCell>
-											<div className="space-y-1">
-												<Text className="font-medium">{driver.totalTrips} trips</Text>
-												<Text variant="body2" className="text-muted-foreground">
-													{driver.totalDistance}
-												</Text>
-												<Text variant="body2" className="text-muted-foreground">
-													{driver.fuelConsumption} fuel
-												</Text>
-											</div>
-										</TableCell>
-										<TableCell>
-											<Text variant="body2" className="text-muted-foreground">
-												{driver.lastTrip}
-											</Text>
-										</TableCell>
-										<TableCell>
-											<div className="flex items-center gap-2">
-												<Button variant="ghost" size="sm" title="View Profile">
-													<Icon icon="solar:eye-bold-duotone" size={16} />
-												</Button>
-												<Button variant="ghost" size="sm" title="Edit Driver">
-													<Icon icon="solar:pen-bold-duotone" size={16} />
-												</Button>
-												<Button
-													variant="ghost"
-													size="sm"
-													title="Performance Details"
-													onClick={() => setShowPerformance(driver.id)}
-												>
-													<Icon icon="solar:chart-bold-duotone" size={16} />
-												</Button>
-												<Button variant="ghost" size="sm" title="Assign Vehicle">
-													<Icon icon="solar:car-plus-bold-duotone" size={16} />
-												</Button>
-											</div>
+								{isLoading ? (
+									<TableRow>
+										<TableCell colSpan={8} className="text-center py-8">
+											<Icon icon="solar:loading-bold-duotone" className="h-6 w-6 animate-spin mx-auto" />
 										</TableCell>
 									</TableRow>
-								))}
+								) : filteredDrivers.length === 0 ? (
+									<TableRow>
+										<TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+											No drivers found
+										</TableCell>
+									</TableRow>
+								) : (
+									filteredDrivers.map((driver) => (
+										<TableRow key={driver.dbId || driver.id}>
+											<TableCell>
+												<div>
+													<Text className="font-semibold">{driver.name}</Text>
+													<Text variant="body2" className="text-muted-foreground">
+														Joined {driver.joinDate}
+													</Text>
+												</div>
+											</TableCell>
+											<TableCell>
+												<div>
+													<Text className="font-medium">{driver.licenseNumber}</Text>
+													<Text variant="body2" className="text-muted-foreground">
+														{driver.email}
+													</Text>
+													{driver.phone && (
+														<Text variant="body2" className="text-muted-foreground">
+															{driver.phone}
+														</Text>
+													)}
+												</div>
+											</TableCell>
+											<TableCell>
+												<Badge className={getStatusColor(driver.status)}>
+													{getStatusLabel(driver.status)}
+												</Badge>
+											</TableCell>
+											<TableCell>
+												<div>
+													<Text className="font-medium">
+														{driver.assignedVehicle || "None"}
+													</Text>
+													<Text variant="body2" className="text-muted-foreground">
+														{driver.assignedProject || "No Project"}
+													</Text>
+												</div>
+											</TableCell>
+											<TableCell>
+												<div className="space-y-1">
+													<div className="flex items-center justify-between text-sm">
+														<Text>Reliability</Text>
+														<Text className={`font-medium ${getPerformanceColor(driver.reliabilityScore)}`}>
+															{driver.reliabilityScore ?? 0}%
+														</Text>
+													</div>
+													<div className="flex items-center justify-between text-sm">
+														<Text>Punctuality</Text>
+														<Text className={`font-medium ${getPerformanceColor(driver.punctualityScore)}`}>
+															{driver.punctualityScore ?? 0}%
+														</Text>
+													</div>
+													<div className="flex items-center justify-between text-sm">
+														<Text>Fuel Efficiency</Text>
+														<Text className={`font-medium ${getPerformanceColor(driver.fuelEfficiencyScore)}`}>
+															{driver.fuelEfficiencyScore ?? 0}%
+														</Text>
+													</div>
+												</div>
+											</TableCell>
+											<TableCell>
+												<div className="space-y-1">
+													<Text className="font-medium">{driver.totalTrips ?? 0} trips</Text>
+													<Text variant="body2" className="text-muted-foreground">
+														{formatDistance(driver.totalDistance)}
+													</Text>
+													<Text variant="body2" className="text-muted-foreground">
+														{formatFuel(driver.totalFuelConsumption)} fuel
+													</Text>
+												</div>
+											</TableCell>
+											<TableCell>
+												<Text variant="body2" className="text-muted-foreground">
+													{driver.lastTripDate || "N/A"}
+												</Text>
+											</TableCell>
+											<TableCell>
+												<div className="flex items-center gap-2">
+													<Button 
+														variant="ghost" 
+														size="sm" 
+														title="Edit Driver"
+														onClick={() => handleEdit(driver)}
+													>
+														<Icon icon="solar:pen-bold-duotone" size={16} />
+													</Button>
+													<Button
+														variant="ghost"
+														size="sm"
+														title="Performance Details"
+														onClick={() => setShowPerformance(driver.dbId?.toString() || driver.id)}
+													>
+														<Icon icon="solar:chart-bold-duotone" size={16} />
+													</Button>
+													<Button 
+														variant="ghost" 
+														size="sm" 
+														title="Delete Driver"
+														onClick={() => handleDeleteClick(driver)}
+													>
+														<Icon icon="solar:trash-bin-trash-bold-duotone" size={16} className="text-destructive" />
+													</Button>
+												</div>
+											</TableCell>
+										</TableRow>
+									))
+								)}
 							</TableBody>
 						</Table>
 					</div>
 				</CardContent>
 			</Card>
 
-			{/* Add/Edit Driver Modal */}
-			{(showAddDriver || editingDriver) && (
-				<div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-					<Card className="w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
-						<CardHeader>
-							<CardTitle className="flex items-center justify-between">
-								{editingDriver ? "Edit Driver" : "Add New Driver"}
-								<Button
-									variant="ghost"
-									size="sm"
-									onClick={() => {
-										setShowAddDriver(false);
-										setEditingDriver(null);
-									}}
+			{/* Add Driver Dialog */}
+			<Dialog open={showAddDriver} onOpenChange={setShowAddDriver}>
+				<DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+					<DialogHeader>
+						<DialogTitle>Add New Driver</DialogTitle>
+						<DialogDescription>
+							Create a new driver record. The driver must be an existing staff member.
+						</DialogDescription>
+					</DialogHeader>
+					<form onSubmit={handleCreateDriver} className="space-y-4">
+						<div className="grid grid-cols-2 gap-4">
+							<div className="space-y-2">
+								<Label htmlFor="staffId">Staff Member *</Label>
+								<Select
+									value={formData.staffId?.toString() || ""}
+									onValueChange={(value) => setFormData({ ...formData, staffId: parseInt(value) })}
+									required
 								>
-									<Icon icon="solar:close-circle-bold-duotone" size={20} />
-								</Button>
-							</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<div className="space-y-4">
-								<div className="grid grid-cols-2 gap-4">
-									<div>
-										<Text className="font-medium mb-2">Full Name *</Text>
-										<Input placeholder="Enter full name" />
-									</div>
-									<div>
-										<Text className="font-medium mb-2">License Number *</Text>
-										<Input placeholder="Enter license number" />
-									</div>
-								</div>
-								<div className="grid grid-cols-2 gap-4">
-									<div>
-										<Text className="font-medium mb-2">Email *</Text>
-										<Input placeholder="Enter email address" type="email" />
-									</div>
-									<div>
-										<Text className="font-medium mb-2">Phone *</Text>
-										<Input placeholder="Enter phone number" />
-									</div>
-								</div>
-								<div className="grid grid-cols-2 gap-4">
-									<div>
-										<Text className="font-medium mb-2">Status *</Text>
-										<Select>
-											<SelectTrigger>
-												<SelectValue placeholder="Select status" />
-											</SelectTrigger>
-											<SelectContent>
-												{statusOptions.slice(1).map((status) => (
-													<SelectItem key={status} value={status}>
-														{status}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-									</div>
-									<div>
-										<Text className="font-medium mb-2">Assign Vehicle</Text>
-										<Select>
-											<SelectTrigger>
-												<SelectValue placeholder="Select vehicle" />
-											</SelectTrigger>
-											<SelectContent>
-												{vehicleOptions.slice(1).map((vehicle) => (
-													<SelectItem key={vehicle} value={vehicle}>
-														{vehicle}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-									</div>
-								</div>
-								<div>
-									<Text className="font-medium mb-2">Assign Project</Text>
-									<Select>
-										<SelectTrigger>
-											<SelectValue placeholder="Select project" />
-										</SelectTrigger>
-										<SelectContent>
-											{projectOptions.slice(1).map((project) => (
-												<SelectItem key={project} value={project}>
-													{project}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</div>
-								<div className="flex justify-end gap-2">
-									<Button
-										variant="outline"
-										onClick={() => {
-											setShowAddDriver(false);
-											setEditingDriver(null);
-										}}
-									>
-										Cancel
-									</Button>
-									<Button>{editingDriver ? "Update Driver" : "Add Driver"}</Button>
-								</div>
+									<SelectTrigger id="staffId">
+										<SelectValue placeholder="Select staff member" />
+									</SelectTrigger>
+									<SelectContent>
+										{staffMembers.map((staff) => (
+											<SelectItem key={staff.id} value={staff.id.toString()}>
+												{staff.firstName} {staff.lastName} ({staff.email})
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
 							</div>
-						</CardContent>
-					</Card>
-				</div>
-			)}
+							<div className="space-y-2">
+								<Label htmlFor="licenseNumber">License Number *</Label>
+								<Input
+									id="licenseNumber"
+									value={formData.licenseNumber}
+									onChange={(e) => setFormData({ ...formData, licenseNumber: e.target.value })}
+									placeholder="Enter license number"
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="licenseExpiry">License Expiry</Label>
+								<Input
+									id="licenseExpiry"
+									type="date"
+									value={formData.licenseExpiry}
+									onChange={(e) => setFormData({ ...formData, licenseExpiry: e.target.value })}
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="joinDate">Join Date *</Label>
+								<Input
+									id="joinDate"
+									type="date"
+									value={formData.joinDate}
+									onChange={(e) => setFormData({ ...formData, joinDate: e.target.value })}
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="status">Status</Label>
+								<Select
+									value={formData.status}
+									onValueChange={(value: any) => setFormData({ ...formData, status: value })}
+								>
+									<SelectTrigger id="status">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="active">Active</SelectItem>
+										<SelectItem value="on_leave">On Leave</SelectItem>
+										<SelectItem value="inactive">Inactive</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="assignedVehicle">Assign Vehicle</Label>
+								<Select
+									value={formData.assignedVehicleId?.toString() || "none"}
+									onValueChange={(value) => setFormData({ ...formData, assignedVehicleId: value !== "none" ? parseInt(value) : undefined })}
+								>
+									<SelectTrigger id="assignedVehicle">
+										<SelectValue placeholder="Select vehicle" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="none">No Vehicle</SelectItem>
+										{vehicles.map((vehicle) => (
+											<SelectItem key={vehicle.dbId || vehicle.id} value={(vehicle.dbId || vehicle.id).toString()}>
+												{vehicle.plateNumber} - {vehicle.brand} {vehicle.model}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+							<div className="space-y-2 col-span-2">
+								<Label htmlFor="assignedProject">Assign Project</Label>
+								<Select
+									value={formData.assignedProjectId?.toString() || "none"}
+									onValueChange={(value) => setFormData({ ...formData, assignedProjectId: value !== "none" ? parseInt(value) : undefined })}
+								>
+									<SelectTrigger id="assignedProject">
+										<SelectValue placeholder="Select project" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="none">No Project</SelectItem>
+										{projects.map((project) => (
+											<SelectItem key={project.dbId || project.id} value={(project.dbId || project.id).toString()}>
+												{project.name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+							<div className="space-y-2 col-span-2">
+								<Label htmlFor="notes">Notes</Label>
+								<Input
+									id="notes"
+									value={formData.notes || ""}
+									onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+									placeholder="Additional notes..."
+								/>
+							</div>
+						</div>
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => {
+									setShowAddDriver(false);
+									resetForm();
+								}}
+							>
+								Cancel
+							</Button>
+							<Button type="submit" disabled={isSubmitting}>
+								{isSubmitting ? (
+									<>
+										<Icon icon="solar:loading-bold-duotone" className="mr-2 h-4 w-4 animate-spin" />
+										Creating...
+									</>
+								) : (
+									<>
+										<Icon icon="solar:user-plus-bold-duotone" className="mr-2 h-4 w-4" />
+										Add Driver
+									</>
+								)}
+							</Button>
+						</DialogFooter>
+					</form>
+				</DialogContent>
+			</Dialog>
+
+			{/* Edit Driver Dialog */}
+			<Dialog open={showEditDriver} onOpenChange={setShowEditDriver}>
+				<DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+					<DialogHeader>
+						<DialogTitle>Edit Driver</DialogTitle>
+						<DialogDescription>
+							Update driver information
+						</DialogDescription>
+					</DialogHeader>
+					<form onSubmit={handleUpdateDriver} className="space-y-4">
+						<div className="grid grid-cols-2 gap-4">
+							<div className="space-y-2">
+								<Label htmlFor="edit-licenseNumber">License Number *</Label>
+								<Input
+									id="edit-licenseNumber"
+									value={formData.licenseNumber}
+									onChange={(e) => setFormData({ ...formData, licenseNumber: e.target.value })}
+									placeholder="Enter license number"
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="edit-licenseExpiry">License Expiry</Label>
+								<Input
+									id="edit-licenseExpiry"
+									type="date"
+									value={formData.licenseExpiry}
+									onChange={(e) => setFormData({ ...formData, licenseExpiry: e.target.value })}
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="edit-joinDate">Join Date *</Label>
+								<Input
+									id="edit-joinDate"
+									type="date"
+									value={formData.joinDate}
+									onChange={(e) => setFormData({ ...formData, joinDate: e.target.value })}
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="edit-status">Status</Label>
+								<Select
+									value={formData.status}
+									onValueChange={(value: any) => setFormData({ ...formData, status: value })}
+								>
+									<SelectTrigger id="edit-status">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="active">Active</SelectItem>
+										<SelectItem value="on_leave">On Leave</SelectItem>
+										<SelectItem value="inactive">Inactive</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="edit-assignedVehicle">Assign Vehicle</Label>
+								<Select
+									value={formData.assignedVehicleId?.toString() || "none"}
+									onValueChange={(value) => setFormData({ ...formData, assignedVehicleId: value !== "none" ? parseInt(value) : undefined })}
+								>
+									<SelectTrigger id="edit-assignedVehicle">
+										<SelectValue placeholder="Select vehicle" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="none">No Vehicle</SelectItem>
+										{vehicles.map((vehicle) => (
+											<SelectItem key={vehicle.dbId || vehicle.id} value={(vehicle.dbId || vehicle.id).toString()}>
+												{vehicle.plateNumber} - {vehicle.brand} {vehicle.model}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+							<div className="space-y-2 col-span-2">
+								<Label htmlFor="edit-assignedProject">Assign Project</Label>
+								<Select
+									value={formData.assignedProjectId?.toString() || "none"}
+									onValueChange={(value) => setFormData({ ...formData, assignedProjectId: value !== "none" ? parseInt(value) : undefined })}
+								>
+									<SelectTrigger id="edit-assignedProject">
+										<SelectValue placeholder="Select project" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="none">No Project</SelectItem>
+										{projects.map((project) => (
+											<SelectItem key={project.dbId || project.id} value={(project.dbId || project.id).toString()}>
+												{project.name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+							<div className="space-y-2 col-span-2">
+								<Label htmlFor="edit-notes">Notes</Label>
+								<Input
+									id="edit-notes"
+									value={formData.notes || ""}
+									onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+									placeholder="Additional notes..."
+								/>
+							</div>
+						</div>
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => {
+									setShowEditDriver(false);
+									setSelectedDriver(null);
+									resetForm();
+								}}
+							>
+								Cancel
+							</Button>
+							<Button type="submit" disabled={isSubmitting}>
+								{isSubmitting ? (
+									<>
+										<Icon icon="solar:loading-bold-duotone" className="mr-2 h-4 w-4 animate-spin" />
+										Updating...
+									</>
+								) : (
+									<>
+										<Icon icon="solar:check-circle-bold-duotone" className="mr-2 h-4 w-4" />
+										Update Driver
+									</>
+								)}
+							</Button>
+						</DialogFooter>
+					</form>
+				</DialogContent>
+			</Dialog>
+
+			{/* Delete Confirmation Dialog */}
+			<Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Are you sure?</DialogTitle>
+						<DialogDescription>
+							This will permanently delete the driver record for "{selectedDriver?.name}". This action cannot be undone.
+						</DialogDescription>
+					</DialogHeader>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							onClick={() => {
+								setShowDeleteDialog(false);
+								setSelectedDriver(null);
+							}}
+						>
+							Cancel
+						</Button>
+						<Button
+							variant="destructive"
+							onClick={handleDeleteDriver}
+							disabled={isSubmitting}
+						>
+							{isSubmitting ? (
+								<>
+									<Icon icon="solar:loading-bold-duotone" className="mr-2 h-4 w-4 animate-spin" />
+									Deleting...
+								</>
+							) : (
+								<>
+									<Icon icon="solar:trash-bin-trash-bold-duotone" className="mr-2 h-4 w-4" />
+									Delete
+								</>
+							)}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 
 			{/* Performance Details Modal */}
-			{showPerformance && (
-				<div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-					<Card className="w-full max-w-md mx-4">
-						<CardHeader>
-							<CardTitle className="flex items-center justify-between">
-								Performance Details
-								<Button variant="ghost" size="sm" onClick={() => setShowPerformance(null)}>
-									<Icon icon="solar:close-circle-bold-duotone" size={20} />
-								</Button>
-							</CardTitle>
-						</CardHeader>
-						<CardContent>
+			{showPerformance && (() => {
+				const driver = drivers.find(d => (d.dbId?.toString() || d.id) === showPerformance);
+				if (!driver) return null;
+				return (
+					<Dialog open={!!showPerformance} onOpenChange={() => setShowPerformance(null)}>
+						<DialogContent>
+							<DialogHeader>
+								<DialogTitle>Performance Details - {driver.name}</DialogTitle>
+								<DialogDescription>
+									Driver performance metrics and statistics
+								</DialogDescription>
+							</DialogHeader>
 							<div className="space-y-4">
-								<Text className="font-medium">Driver Performance Metrics</Text>
 								<div className="space-y-3">
 									<div className="flex items-center justify-between">
 										<Text>Reliability Score</Text>
-										<Text className="font-bold text-green-600">95%</Text>
+										<Text className={`font-bold ${getPerformanceColor(driver.reliabilityScore)}`}>
+											{driver.reliabilityScore ?? 0}%
+										</Text>
 									</div>
 									<div className="flex items-center justify-between">
 										<Text>Punctuality Score</Text>
-										<Text className="font-bold text-green-600">92%</Text>
+										<Text className={`font-bold ${getPerformanceColor(driver.punctualityScore)}`}>
+											{driver.punctualityScore ?? 0}%
+										</Text>
 									</div>
 									<div className="flex items-center justify-between">
 										<Text>Fuel Efficiency</Text>
-										<Text className="font-bold text-yellow-600">88%</Text>
-									</div>
-									<div className="flex items-center justify-between">
-										<Text>Safety Record</Text>
-										<Text className="font-bold text-green-600">100%</Text>
+										<Text className={`font-bold ${getPerformanceColor(driver.fuelEfficiencyScore)}`}>
+											{driver.fuelEfficiencyScore ?? 0}%
+										</Text>
 									</div>
 								</div>
 								<div className="pt-4 border-t">
-									<Text className="font-medium mb-2">Recent Performance</Text>
+									<Text className="font-medium mb-2">Statistics</Text>
 									<div className="space-y-2 text-sm">
 										<div className="flex justify-between">
-											<Text>Last 30 days trips</Text>
-											<Text>24</Text>
+											<Text>Total Trips</Text>
+											<Text>{driver.totalTrips ?? 0}</Text>
 										</div>
 										<div className="flex justify-between">
-											<Text>On-time delivery rate</Text>
-											<Text>96%</Text>
+											<Text>Total Distance</Text>
+											<Text>{formatDistance(driver.totalDistance)}</Text>
 										</div>
 										<div className="flex justify-between">
-											<Text>Fuel consumption avg</Text>
-											<Text>12.5L/100km</Text>
+											<Text>Total Fuel Consumption</Text>
+											<Text>{formatFuel(driver.totalFuelConsumption)}</Text>
+										</div>
+										<div className="flex justify-between">
+											<Text>Last Trip Date</Text>
+											<Text>{driver.lastTripDate || "N/A"}</Text>
 										</div>
 									</div>
 								</div>
-								<div className="flex justify-end gap-2">
+								<DialogFooter>
 									<Button variant="outline" onClick={() => setShowPerformance(null)}>
 										Close
 									</Button>
-									<Button onClick={() => setShowPerformance(null)}>View Full Report</Button>
-								</div>
+								</DialogFooter>
 							</div>
-						</CardContent>
-					</Card>
-				</div>
-			)}
+						</DialogContent>
+					</Dialog>
+				);
+			})()}
 		</div>
 	);
 }

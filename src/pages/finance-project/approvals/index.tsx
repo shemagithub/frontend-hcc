@@ -4,21 +4,45 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
 import { useNavigate } from "react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
-
-// Mock data
-const approvalRequests = [
-	{ id: 1, type: "Budget Increase", project: "REMA Impact Study", amount: 300000, requestedBy: "Project Manager", date: "2024-02-18", status: "Approved", approvedBy: "Department Director", decisionDate: "2024-02-19" },
-	{ id: 2, type: "Expense Approval", project: "RWB Infrastructure", amount: 45000, requestedBy: "FinanceProject", date: "2024-02-19", status: "Pending", approvedBy: null, decisionDate: null },
-	{ id: 3, type: "Payment Approval", project: "WASAC Water Supply", amount: 125000, requestedBy: "FinanceProject", date: "2024-02-20", status: "Pending", approvedBy: null, decisionDate: null },
-	{ id: 4, type: "Budget Revision", project: "WASAC Water Supply", amount: 0, requestedBy: "Department Director", date: "2024-02-20", status: "Pending", approvedBy: null, decisionDate: null },
-];
+import { toast } from "sonner";
+import financeProjectService, { type ApprovalsResponse } from "@/api/services/financeProjectService";
 
 export default function ApprovalsPage() {
 	const navigate = useNavigate();
 	const [activeTab, setActiveTab] = useState("all");
+	const [approvalsData, setApprovalsData] = useState<ApprovalsResponse | null>(null);
+	const [loading, setLoading] = useState(true);
+
+	useEffect(() => {
+		loadApprovals();
+	}, [activeTab]);
+
+	const loadApprovals = async () => {
+		try {
+			setLoading(true);
+			const status = activeTab === 'all' ? undefined : activeTab;
+			const data = await financeProjectService.getApprovals({ status });
+			setApprovalsData(data);
+		} catch (error: any) {
+			console.error('Error loading approvals:', error);
+			toast.error(error.message || 'Failed to load approvals');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	if (!approvalsData) {
+		return (
+			<div className="flex items-center justify-center h-64">
+				<Text>{loading ? 'Loading approvals...' : 'No data available'}</Text>
+			</div>
+		);
+	}
+
+	const { data: approvalRequests, stats } = approvalsData;
 
 	const filteredRequests = approvalRequests.filter(r => {
 		if (activeTab === 'pending') return r.status === "Pending";
@@ -50,7 +74,7 @@ export default function ApprovalsPage() {
 						<Icon icon="solar:document-add-bold-duotone" size={20} className="text-blue-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-blue-600">{approvalRequests.length}</div>
+						<div className="text-2xl font-bold text-blue-600">{stats.total}</div>
 						<Text variant="body2" className="text-muted-foreground">
 							All requests
 						</Text>
@@ -64,7 +88,7 @@ export default function ApprovalsPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-orange-600">
-							{approvalRequests.filter(r => r.status === "Pending").length}
+							{stats.pending}
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Awaiting decision
@@ -79,7 +103,7 @@ export default function ApprovalsPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-green-600">
-							{approvalRequests.filter(r => r.status === "Approved").length}
+							{stats.approved}
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Completed
@@ -94,7 +118,7 @@ export default function ApprovalsPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-purple-600">
-							${(approvalRequests.reduce((sum, r) => sum + r.amount, 0) / 1000).toFixed(0)}K
+							${(stats.totalAmount / 1000).toFixed(0)}K
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Pending approval
@@ -131,7 +155,20 @@ export default function ApprovalsPage() {
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{filteredRequests.map((request) => (
+									{loading ? (
+										<TableRow>
+											<TableCell colSpan={8} className="text-center py-8">
+												Loading approvals...
+											</TableCell>
+										</TableRow>
+									) : filteredRequests.length === 0 ? (
+										<TableRow>
+											<TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+												No approval requests found
+											</TableCell>
+										</TableRow>
+									) : (
+										filteredRequests.map((request) => (
 										<TableRow key={request.id}>
 											<TableCell className="font-medium">{request.type}</TableCell>
 											<TableCell>{request.project}</TableCell>
@@ -146,7 +183,7 @@ export default function ApprovalsPage() {
 											<TableCell>{request.approvedBy || "-"}</TableCell>
 											<TableCell>{request.decisionDate ? new Date(request.decisionDate).toLocaleDateString() : "-"}</TableCell>
 										</TableRow>
-									))}
+									)))}
 								</TableBody>
 							</Table>
 						</TabsContent>

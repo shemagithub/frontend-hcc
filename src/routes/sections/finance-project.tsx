@@ -46,6 +46,15 @@ export const financeProjectRoutes: RouteObject[] = [
 			{ path: "notifications", element: Component("/pages/finance-project/notifications") },
 			// Settings
 			{ path: "settings", element: Component("/pages/settings/system") },
+			// AI Super Agents
+			{ path: "ai-super-agents", element: Component("/pages/finance-project/ai-super-agents") },
+			{ path: "ai-super-agents/invoice-checker", element: Component("/pages/finance-project/ai-super-agents/invoice-checker") },
+			{ path: "ai-super-agents/proposal-builder", element: Component("/pages/finance-project/ai-super-agents/proposal-builder") },
+			{ path: "ai-super-agents/contract-analyzer", element: Component("/pages/finance-project/ai-super-agents/contract-analyzer") },
+			{ path: "ai-super-agents/project-health", element: Component("/pages/finance-project/ai-super-agents/project-health") },
+			{ path: "brain-ai-assistant", element: Component("/pages/finance-project/brain-ai-assistant") },
+			// Profile & Settings
+			{ path: "profile", element: Component("/pages/management/user/profile") },
 		],
 	},
 ];

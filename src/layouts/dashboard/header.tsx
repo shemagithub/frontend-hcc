@@ -3,6 +3,7 @@ import LocalePicker from "@/components/locale-picker";
 import CurrencyPicker from "@/components/currency-picker";
 import { useSettings } from "@/store/settingStore";
 import { cn } from "@/utils";
+import { useStaffInfo } from "@/store/staffStore";
 import AccountDropdown from "../components/account-dropdown";
 import ActiveProjectIndicator from "../components/active-project-indicator";
 import BreadCrumb from "../components/bread-crumb";
@@ -21,6 +22,15 @@ interface HeaderProps {
 
 export default function Header({ leftSlot }: HeaderProps) {
 	const { breadCrumb } = useSettings();
+	const staff = useStaffInfo();
+
+	// Check if user is in employee control panel
+	const controlPanel = (staff?.controlPanel || (staff as any)?.control_panel || '').toLowerCase().trim();
+	const isEmployeeControlPanel = 
+		controlPanel === 'employee' || 
+		controlPanel === 'employees' ||
+		controlPanel.includes('employee');
+
 	return (
 		<header
 			data-slot="slash-layout-header"
@@ -47,7 +57,7 @@ export default function Header({ leftSlot }: HeaderProps) {
 			<div className="hidden lg:flex items-center gap-2">
 				<QuickAddButton />
 				<SearchBar />
-				<FuelStatusSnapshot />
+				{!isEmployeeControlPanel && <FuelStatusSnapshot />}
 				<QuickReportsAccess />
 				<TodaysTasksCalendar />
 				<CollaborationTools />
@@ -62,7 +72,7 @@ export default function Header({ leftSlot }: HeaderProps) {
 			<div className="hidden md:flex lg:hidden items-center gap-1">
 				<QuickAddButton />
 				<SearchBar />
-				<FuelStatusSnapshot />
+				{!isEmployeeControlPanel && <FuelStatusSnapshot />}
 				<TodaysTasksCalendar />
 				<NoticeButton />
 				<CurrencyPicker />

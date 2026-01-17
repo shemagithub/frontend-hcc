@@ -5,6 +5,15 @@ import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import { Progress } from "@/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
+import {
+	CostDonutChart,
+	ComparisonBarChart,
+	UsageAreaChart,
+	HorizontalBarChart,
+	GaugeChart,
+	ProgressBarsChart,
+} from "@/components/dashboard-charts";
+import { useCurrencyFormat } from "@/hooks/use-currency-format";
 
 interface ProjectSummary {
 	id: string;
@@ -108,6 +117,7 @@ const priorityColors = {
 
 export default function ProjectDashboard() {
 	const [selectedTab, setSelectedTab] = useState("overview");
+	const { formatCurrency, getCurrencySymbol, currency } = useCurrencyFormat();
 
 	const metrics: ProjectMetrics = {
 		totalProjects: mockProjects.length,
@@ -123,14 +133,6 @@ export default function ProjectDashboard() {
 			const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 			return diffDays <= 30 && p.status !== "completed";
 		}).length,
-	};
-
-	const formatCurrency = (amount: number) => {
-		return new Intl.NumberFormat("en-US", {
-			style: "currency",
-			currency: "USD",
-			minimumFractionDigits: 0,
-		}).format(amount);
 	};
 
 	const getStatusLabel = (status: string) => {
@@ -206,6 +208,99 @@ export default function ProjectDashboard() {
 						<p className="text-xs text-muted-foreground">Next 30 days</p>
 					</CardContent>
 				</Card>
+			</div>
+
+			{/* Charts Section */}
+			<div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+				{/* Budget Breakdown */}
+				<CostDonutChart
+					title="Budget Breakdown"
+					total={metrics.totalBudget}
+					data={[
+						{
+							label: "Spent",
+							value: metrics.totalSpent,
+							color: "#ef4444",
+						},
+						{
+							label: "Remaining",
+							value: metrics.totalBudget - metrics.totalSpent,
+							color: "#10b981",
+						},
+					]}
+					currency={getCurrencySymbol()}
+				/>
+
+				{/* Project Status Comparison */}
+				<ComparisonBarChart
+					title="Project Status"
+					period1={{ label: "Active", value: metrics.activeProjects * 1000000 }}
+					period2={{ label: "Completed", value: metrics.completedProjects * 1000000 }}
+					currency={getCurrencySymbol()}
+					showPercentage={false}
+				/>
+
+				{/* Project Progress by Status */}
+				<HorizontalBarChart
+					title="Projects by Status"
+					data={[
+						{ label: "Active", value: metrics.activeProjects },
+						{ label: "Completed", value: metrics.completedProjects },
+						{ label: "Planning", value: metrics.totalProjects - metrics.activeProjects - metrics.completedProjects },
+					]}
+					unit="projects"
+					showTopNote={true}
+					topNoteText="Top 2 statuses make up {percentage}% of all projects"
+					color="#3b82f6"
+				/>
+
+				{/* Budget Utilization Trend */}
+				<UsageAreaChart
+					title="Budget Utilization Trend"
+					historicalData={[
+						{ date: "Week 1", value: metrics.totalSpent * 0.2 },
+						{ date: "Week 2", value: metrics.totalSpent * 0.4 },
+						{ date: "Week 3", value: metrics.totalSpent * 0.6 },
+						{ date: "Week 4", value: metrics.totalSpent * 0.8 },
+					]}
+					predictedData={[
+						{ date: "Week 5", value: metrics.totalSpent },
+					]}
+					historicalLabel="Actual"
+					predictedLabel="Forecast"
+					predictedValue={metrics.totalSpent}
+					unit={getCurrencySymbol()}
+				/>
+
+				{/* Average Progress Gauge */}
+				<GaugeChart
+					title="Average Progress"
+					value={metrics.averageProgress}
+					maxValue={100}
+					unit="%"
+					color="#3b82f6"
+				/>
+
+				{/* Project Progress Overview */}
+				<ProgressBarsChart
+					title="Project Progress"
+					sections={[
+						{
+							label: "Budget Utilization",
+							current: metrics.totalSpent,
+							target: metrics.totalBudget,
+							unit: getCurrencySymbol(),
+							showTarget: true,
+						},
+						{
+							label: "Project Completion",
+							current: metrics.completedProjects,
+							target: metrics.totalProjects,
+							unit: "projects",
+							showTarget: true,
+						},
+					]}
+				/>
 			</div>
 
 			{/* Quick Actions */}

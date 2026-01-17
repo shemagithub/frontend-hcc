@@ -27,6 +27,8 @@ export default function TaskManagement() {
 	const [statusFilter, setStatusFilter] = useState("all");
 	const [priorityFilter, setPriorityFilter] = useState("all");
 	const [showAddTask, setShowAddTask] = useState(false);
+	const [showEditTask, setShowEditTask] = useState(false);
+	const [editingTask, setEditingTask] = useState<Task | null>(null);
 	const [isLoadingTasks, setIsLoadingTasks] = useState(false);
 	const [isLoadingProjects, setIsLoadingProjects] = useState(false);
 	const [isLoadingStaff, setIsLoadingStaff] = useState(false);
@@ -298,6 +300,111 @@ export default function TaskManagement() {
 		}));
 	};
 
+	const handleEditTask = (task: Task) => {
+		setEditingTask(task);
+		setNewTask({
+			title: task.title || "",
+			description: task.description || "",
+			projectId: task.projectId || undefined,
+			assigneeId: task.assigneeId || undefined,
+			assigneeIds: task.assigneeIds || (task.assigneeId ? [task.assigneeId] : []),
+			status: task.status || "pending",
+			priority: task.priority || "medium",
+			startDate: task.startDate || "",
+			dueDate: task.dueDate || "",
+			progress: task.progress || 0,
+			estimatedHours: task.estimatedHours || undefined,
+			actualHours: task.actualHours || undefined,
+			dependencies: task.dependencies || [],
+			tags: task.tags || [],
+		});
+		setShowEditTask(true);
+	};
+
+	const handleUpdateTask = async () => {
+		if (!editingTask || !newTask.title || !newTask.dueDate) {
+			toast.error("Please fill in required fields: Title and Due Date");
+			return;
+		}
+
+		// Validate dates
+		if (newTask.startDate && newTask.dueDate && new Date(newTask.startDate) > new Date(newTask.dueDate)) {
+			toast.error("Start date must be before or equal to due date");
+			return;
+		}
+
+		try {
+			setIsSubmitting(true);
+			
+			// Prepare assignee IDs and names
+			const assigneeIdsArray = newTask.assigneeIds && newTask.assigneeIds.length > 0 
+				? newTask.assigneeIds 
+				: (newTask.assigneeId ? [newTask.assigneeId] : []);
+			
+			const assigneeNamesArray = assigneeIdsArray.length > 0
+				? assigneeIdsArray.map(id => {
+					const staff = staffMembers.find(s => s.id === id);
+					return staff ? `${staff.firstName} ${staff.lastName}` : '';
+				}).filter(name => name)
+				: [];
+
+			// Prepare task data with all fields properly formatted
+			const taskData = {
+				title: newTask.title.trim(),
+				description: newTask.description && newTask.description.trim() ? newTask.description.trim() : undefined,
+				projectId: newTask.projectId && newTask.projectId > 0 ? newTask.projectId : undefined,
+				assigneeId: assigneeIdsArray.length > 0 ? assigneeIdsArray[0] : undefined,
+				assigneeIds: assigneeIdsArray.length > 0 ? assigneeIdsArray : undefined,
+				assigneeName: assigneeNamesArray.length > 0 ? assigneeNamesArray[0] : undefined,
+				assigneeNames: assigneeNamesArray.length > 0 ? assigneeNamesArray : undefined,
+				status: newTask.status || "pending",
+				priority: newTask.priority || "medium",
+				startDate: newTask.startDate && newTask.startDate.trim() ? newTask.startDate.trim() : undefined,
+				dueDate: newTask.dueDate.trim(),
+				progress: typeof newTask.progress === 'number' 
+					? Math.max(0, Math.min(100, Math.round(newTask.progress))) 
+					: (typeof newTask.progress === 'string' && !isNaN(parseInt(newTask.progress))
+						? Math.max(0, Math.min(100, Math.round(parseInt(newTask.progress))))
+						: 0),
+				estimatedHours: newTask.estimatedHours || undefined,
+				actualHours: newTask.actualHours || undefined,
+				dependencies: newTask.dependencies && newTask.dependencies.length > 0 ? newTask.dependencies : undefined,
+				tags: newTask.tags && newTask.tags.length > 0 ? newTask.tags : undefined,
+			};
+
+			const taskId = editingTask.dbId || editingTask.id;
+			const response = await taskService.updateTask(taskId, taskData);
+
+			if (response.success) {
+				toast.success(response.message || "Task updated successfully");
+				setShowEditTask(false);
+				setEditingTask(null);
+				setNewTask({
+					title: "",
+					description: "",
+					projectId: undefined,
+					assigneeId: undefined,
+					assigneeIds: [],
+					status: "pending",
+					priority: "medium",
+					startDate: "",
+					dueDate: "",
+					progress: 0,
+					dependencies: [],
+					tags: [],
+				});
+				loadTasks();
+			} else {
+				toast.error(response.message || "Failed to update task");
+			}
+		} catch (error: any) {
+			console.error("Error updating task:", error);
+			toast.error(error.message || "Failed to update task");
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
 	const handleDeleteTask = async (taskId: string | number) => {
 		if (!confirm("Are you sure you want to delete this task?")) return;
 
@@ -552,7 +659,12 @@ export default function TaskManagement() {
 													</TableCell>
 													<TableCell>
 														<div className="flex items-center gap-2">
-															<Button variant="ghost" size="sm" title="Edit">
+															<Button 
+																variant="ghost" 
+																size="sm" 
+																title="Edit"
+																onClick={() => handleEditTask(task)}
+															>
 																<Icon icon="solar:pen-bold-duotone" size={16} />
 															</Button>
 															<Button 
@@ -777,6 +889,225 @@ export default function TaskManagement() {
 								)}
 							</Button>
 						</div>
+					</div>
+				</DialogContent>
+			</Dialog>
+
+			{/* Edit Task Dialog */}
+			<Dialog open={showEditTask} onOpenChange={setShowEditTask}>
+				<DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+					<DialogHeader>
+						<DialogTitle>Edit Task</DialogTitle>
+						<DialogDescription>Update task information</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-4">
+						<div className="space-y-2">
+							<Label htmlFor="edit-task-title">Task Title *</Label>
+							<Input
+								id="edit-task-title"
+								value={newTask.title}
+								onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
+								placeholder="Enter task title"
+								required
+							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="edit-task-description">Description</Label>
+							<Textarea
+								id="edit-task-description"
+								value={newTask.description}
+								onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
+								placeholder="Enter task description"
+								rows={3}
+							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="edit-task-project">Project</Label>
+							<Select
+								value={newTask.projectId?.toString() || "__none__"}
+								onValueChange={(value) => setNewTask({ ...newTask, projectId: value !== "__none__" ? parseInt(value) : undefined })}
+								disabled={isLoadingProjects}
+							>
+								<SelectTrigger id="edit-task-project">
+									<SelectValue placeholder="Select project" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="__none__">No Project</SelectItem>
+									{projects.map((project) => (
+										<SelectItem key={project.id || project.dbId} value={project.dbId?.toString() || project.id}>
+											{project.name}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="edit-task-assignees">Assignees</Label>
+							<div className="border rounded-lg p-3 max-h-48 overflow-y-auto">
+								{isLoadingStaff ? (
+									<div className="flex items-center justify-center py-4">
+										<Icon icon="solar:loading-bold-duotone" className="h-5 w-5 animate-spin" />
+									</div>
+								) : staffMembers.filter(staff => staff.status === "active").length === 0 ? (
+									<Text className="text-sm text-muted-foreground text-center py-4">No staff members available</Text>
+								) : (
+									<div className="space-y-2">
+										{staffMembers
+											.filter(staff => staff.status === "active")
+											.map((member) => {
+												const isSelected = newTask.assigneeIds?.includes(member.id) || false;
+												return (
+													<div
+														key={member.id}
+														className={`p-3 border rounded-lg cursor-pointer transition-colors ${
+															isSelected
+																? "border-primary bg-primary/10"
+																: "border-gray-200 hover:border-gray-300"
+														}`}
+														onClick={() => handleAssigneeToggle(member.id)}
+													>
+														<div className="flex items-center gap-3">
+															<div
+																className={`w-4 h-4 rounded border-2 flex items-center justify-center ${
+																	isSelected ? "border-primary bg-primary" : "border-gray-300"
+																}`}
+															>
+																{isSelected && (
+																	<Icon icon="solar:check-bold-duotone" size={12} className="text-primary-foreground" />
+																)}
+															</div>
+															<Avatar className="h-8 w-8">
+																<AvatarImage src={member.profileImage || member.avatar} />
+																<AvatarFallback>
+																	{(member.firstName?.[0] || '')}{(member.lastName?.[0] || '')}
+																</AvatarFallback>
+															</Avatar>
+															<div className="flex-1">
+																<Text className="font-medium text-sm">
+																	{member.firstName} {member.lastName}
+																</Text>
+																<Text variant="body2" className="text-muted-foreground text-xs">
+																	{member.position || member.role}
+																</Text>
+															</div>
+														</div>
+													</div>
+												);
+											})}
+									</div>
+								)}
+							</div>
+						</div>
+						<div className="grid grid-cols-2 gap-4">
+							<div className="space-y-2">
+								<Label htmlFor="edit-task-status">Status</Label>
+								<Select
+									value={newTask.status}
+									onValueChange={(value) => setNewTask({ ...newTask, status: value as any })}
+								>
+									<SelectTrigger id="edit-task-status">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{statusOptions.filter(s => s !== "all").map((status) => (
+											<SelectItem key={status} value={status}>
+												{getStatusLabel(status)}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="edit-task-priority">Priority</Label>
+								<Select
+									value={newTask.priority}
+									onValueChange={(value) => setNewTask({ ...newTask, priority: value as any })}
+								>
+									<SelectTrigger id="edit-task-priority">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{priorityOptions.filter(p => p !== "all").map((priority) => (
+											<SelectItem key={priority} value={priority}>
+												{getPriorityLabel(priority)}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+						</div>
+						<div className="grid grid-cols-2 gap-4">
+							<div className="space-y-2">
+								<Label htmlFor="edit-task-start-date">Start Date</Label>
+								<Input
+									id="edit-task-start-date"
+									type="date"
+									value={newTask.startDate}
+									onChange={(e) => setNewTask({ ...newTask, startDate: e.target.value })}
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="edit-task-due-date">Due Date *</Label>
+								<Input
+									id="edit-task-due-date"
+									type="date"
+									value={newTask.dueDate}
+									onChange={(e) => setNewTask({ ...newTask, dueDate: e.target.value })}
+									required
+								/>
+							</div>
+						</div>
+						<div className="grid grid-cols-2 gap-4">
+							<div className="space-y-2">
+								<Label htmlFor="edit-task-progress">Progress (%)</Label>
+								<Input
+									id="edit-task-progress"
+									type="number"
+									min="0"
+									max="100"
+									value={newTask.progress}
+									onChange={(e) => setNewTask({ ...newTask, progress: parseInt(e.target.value) || 0 })}
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="edit-task-estimated-hours">Estimated Hours</Label>
+								<Input
+									id="edit-task-estimated-hours"
+									type="number"
+									min="0"
+									value={newTask.estimatedHours || ""}
+									onChange={(e) => setNewTask({ ...newTask, estimatedHours: e.target.value ? parseFloat(e.target.value) : undefined })}
+								/>
+							</div>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="edit-task-actual-hours">Actual Hours</Label>
+							<Input
+								id="edit-task-actual-hours"
+								type="number"
+								min="0"
+								value={newTask.actualHours || ""}
+								onChange={(e) => setNewTask({ ...newTask, actualHours: e.target.value ? parseFloat(e.target.value) : undefined })}
+							/>
+						</div>
+					</div>
+					<div className="flex justify-end gap-2 mt-6">
+						<Button variant="outline" onClick={() => {
+							setShowEditTask(false);
+							setEditingTask(null);
+						}}>
+							Cancel
+						</Button>
+						<Button onClick={handleUpdateTask} disabled={isSubmitting}>
+							{isSubmitting ? (
+								<>
+									<Icon icon="solar:loading-bold-duotone" className="h-4 w-4 mr-2 animate-spin" />
+									Updating...
+								</>
+							) : (
+								"Update Task"
+							)}
+						</Button>
 					</div>
 				</DialogContent>
 			</Dialog>

@@ -64,7 +64,7 @@ export const useStaffToken = () => useStaffStore((state) => state.staffToken);
 export const useStaffActions = () => useStaffStore((state) => state.actions);
 
 export const useStaffSignIn = () => {
-	const { setStaffToken, setStaffInfo } = useStaffActions();
+	const { setStaffToken, setStaffInfo, clearStaffInfoAndToken } = useStaffActions();
 
 	const signInMutation = useMutation({
 		mutationFn: staffAuthService.authenticateStaff,

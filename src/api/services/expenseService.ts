@@ -35,6 +35,10 @@ export interface CreateExpenseRequest {
   expenseDate: string;
   status?: 'draft' | 'pending' | 'approved' | 'rejected';
   receiptPath?: string | null;
+  receiptData?: string | null;
+  receiptName?: string | null;
+  receiptType?: string | null;
+  receiptSize?: string | null;
   vendor?: string | null;
   invoiceNumber?: string | null;
 }

@@ -73,6 +73,15 @@ export const logisticRoutes: RouteObject[] = [
 			{ path: "notifications", element: Component("/pages/logistic/notifications") },
 			// Settings
 			{ path: "settings", element: Component("/pages/settings/system") },
+			// AI Super Agents
+			{ path: "ai-super-agents", element: Component("/pages/logistic/ai-super-agents") },
+			{ path: "ai-super-agents/invoice-checker", element: Component("/pages/logistic/ai-super-agents/invoice-checker") },
+			{ path: "ai-super-agents/proposal-builder", element: Component("/pages/logistic/ai-super-agents/proposal-builder") },
+			{ path: "ai-super-agents/contract-analyzer", element: Component("/pages/logistic/ai-super-agents/contract-analyzer") },
+			{ path: "ai-super-agents/project-health", element: Component("/pages/logistic/ai-super-agents/project-health") },
+			{ path: "brain-ai-assistant", element: Component("/pages/logistic/brain-ai-assistant") },
+			// Profile & Settings
+			{ path: "profile", element: Component("/pages/management/user/profile") },
 		],
 	},
 ];

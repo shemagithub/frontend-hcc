@@ -5,10 +5,26 @@ import { Text } from "@/ui/typography";
 import { useNavigate } from "react-router";
 import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { toast } from "sonner";
+import financeProjectService from "@/api/services/financeProjectService";
 
 export default function ReportsPage() {
 	const navigate = useNavigate();
-	const [exportFormat, setExportFormat] = useState("pdf");
+	const [exportFormat, setExportFormat] = useState<"pdf" | "excel" | "csv">("pdf");
+	const [generating, setGenerating] = useState<string | null>(null);
+
+	const handleGenerateReport = async (reportType: 'project-financial' | 'department-budget' | 'monthly-cost' | 'quarterly') => {
+		try {
+			setGenerating(reportType);
+			await financeProjectService.generateReport({ reportType, format: exportFormat });
+			toast.success(`Report generated successfully. Data prepared for ${exportFormat.toUpperCase()} format.`);
+		} catch (error: any) {
+			console.error('Error generating report:', error);
+			toast.error(error.message || 'Failed to generate report');
+		} finally {
+			setGenerating(null);
+		}
+	};
 
 	return (
 		<div className="space-y-6">
@@ -51,9 +67,13 @@ export default function ReportsPage() {
 										Budget, actual spend, and variance per project
 									</Text>
 								</div>
-								<Button variant="outline">
+								<Button 
+									variant="outline" 
+									onClick={() => handleGenerateReport('project-financial')}
+									disabled={generating === 'project-financial'}
+								>
 									<Icon icon="solar:download-bold-duotone" size={16} className="mr-2" />
-									Export {exportFormat.toUpperCase()}
+									{generating === 'project-financial' ? 'Generating...' : `Export ${exportFormat.toUpperCase()}`}
 								</Button>
 							</div>
 						</div>
@@ -73,9 +93,13 @@ export default function ReportsPage() {
 										Budget allocation and spending by department
 									</Text>
 								</div>
-								<Button variant="outline">
+								<Button 
+									variant="outline" 
+									onClick={() => handleGenerateReport('department-budget')}
+									disabled={generating === 'department-budget'}
+								>
 									<Icon icon="solar:download-bold-duotone" size={16} className="mr-2" />
-									Export {exportFormat.toUpperCase()}
+									{generating === 'department-budget' ? 'Generating...' : `Export ${exportFormat.toUpperCase()}`}
 								</Button>
 							</div>
 						</div>
@@ -95,9 +119,13 @@ export default function ReportsPage() {
 										Monthly cost breakdown by category
 									</Text>
 								</div>
-								<Button variant="outline">
+								<Button 
+									variant="outline" 
+									onClick={() => handleGenerateReport('monthly-cost')}
+									disabled={generating === 'monthly-cost'}
+								>
 									<Icon icon="solar:download-bold-duotone" size={16} className="mr-2" />
-									Export {exportFormat.toUpperCase()}
+									{generating === 'monthly-cost' ? 'Generating...' : `Export ${exportFormat.toUpperCase()}`}
 								</Button>
 							</div>
 						</div>
@@ -117,9 +145,13 @@ export default function ReportsPage() {
 										Quarterly budget vs actual analysis
 									</Text>
 								</div>
-								<Button variant="outline">
+								<Button 
+									variant="outline" 
+									onClick={() => handleGenerateReport('quarterly')}
+									disabled={generating === 'quarterly'}
+								>
 									<Icon icon="solar:download-bold-duotone" size={16} className="mr-2" />
-									Export {exportFormat.toUpperCase()}
+									{generating === 'quarterly' ? 'Generating...' : `Export ${exportFormat.toUpperCase()}`}
 								</Button>
 							</div>
 						</div>

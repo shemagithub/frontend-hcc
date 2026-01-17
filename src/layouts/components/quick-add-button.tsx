@@ -6,6 +6,8 @@ import { Text } from "@/ui/typography";
 import { useState } from "react";
 import { useBoolean } from "react-use";
 import { useNavigate } from "react-router";
+import { useStaffInfo } from "@/store/staffStore";
+import { useControlPanelPath, getControlPanelPath } from "@/hooks/use-control-panel-path";
 
 const quickAddItems = [
 	{
@@ -78,8 +80,24 @@ export default function QuickAddButton() {
 	const [open, setOpen] = useBoolean(false);
 	const [searchQuery, setSearchQuery] = useState("");
 	const navigate = useNavigate();
+	const staff = useStaffInfo();
+	const basePath = useControlPanelPath();
 
-	const filteredItems = quickAddItems.filter(
+	// Check if user is in employee control panel
+	const controlPanel = (staff?.controlPanel || (staff as any)?.control_panel || '').toLowerCase().trim();
+	const isEmployeeControlPanel = 
+		controlPanel === 'employee' || 
+		controlPanel === 'employees' ||
+		controlPanel.includes('employee');
+
+	// Filter out items not relevant to employees
+	const availableItems = isEmployeeControlPanel
+		? quickAddItems.filter(item => 
+			!['fuel', 'trip', 'vehicle', 'user', 'expense', 'invoice'].includes(item.id)
+		)
+		: quickAddItems;
+
+	const filteredItems = availableItems.filter(
 		(item) =>
 			item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
 			item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -98,7 +116,9 @@ export default function QuickAddButton() {
 	);
 
 	const handleSelect = (path: string) => {
-		navigate(path);
+		// Use control panel-aware path
+		const controlPanelPath = getControlPanelPath(path, basePath);
+		navigate(controlPanelPath);
 		setOpen(false);
 	};
 

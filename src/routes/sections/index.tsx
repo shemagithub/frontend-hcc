@@ -7,6 +7,9 @@ import { logisticRoutes } from "./logistic";
 import { logisticProjectRoutes } from "./logistic-project";
 import { departmentDirectorRoutes } from "./department-director";
 import { projectManagerRoutes } from "./project-manager";
+import { teamSkillsRoutes } from "./team-skills";
+import { employeeRoutes } from "./employee";
+import { driverRoutes } from "./driver";
 import { mainRoutes } from "./main";
 
 export const routesSection: RouteObject[] = [
@@ -26,6 +29,12 @@ export const routesSection: RouteObject[] = [
 	...departmentDirectorRoutes,
 	// Project Manager
 	...projectManagerRoutes,
+	// Team Skills
+	...teamSkillsRoutes,
+	// Employee
+	...employeeRoutes,
+	// Driver
+	...driverRoutes,
 	// Main
 	...mainRoutes,
 	// No Match

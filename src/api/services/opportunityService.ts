@@ -87,6 +87,7 @@ export interface OpportunityQueryParams {
   department?: string;
   year?: string;
   urgency?: string;
+  decision?: string;
   page?: number;
   limit?: number;
   includeAll?: boolean;
@@ -188,9 +189,9 @@ const getOpportunityById = async (id: string | number): Promise<OpportunityRespo
 
 const updateOpportunity = async (id: string | number, data: UpdateOpportunityRequest): Promise<OpportunityResponse> => {
   try {
-    const response = await apiClient.put(`/opportunities/${id}`, data);
-    // apiClient is axios instance, so response.data contains the backend response
-    return response.data || response;
+    const response = await apiClient.put<OpportunityResponse>(`/opportunities/${id}`, data);
+    // apiClient (apiClientInstance) already returns response.data directly
+    return response;
   } catch (error: any) {
     console.error('Error updating opportunity:', error);
     if (error.code === 'ERR_NETWORK') {
@@ -199,6 +200,9 @@ const updateOpportunity = async (id: string | number, data: UpdateOpportunityReq
       throw new Error('Opportunity not found.');
     } else if (error.response?.status === 400) {
       throw new Error(error.response.data?.message || 'Invalid data provided. Please check your input.');
+    } else if (error.response?.status === 500) {
+      const errorMsg = error.response?.data?.error || error.response?.data?.message || 'Server error occurred. Please check the console for details.';
+      throw new Error(errorMsg);
     } else {
       throw new Error(error.response?.data?.message || 'Failed to update opportunity. Please try again.');
     }

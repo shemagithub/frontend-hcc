@@ -68,12 +68,16 @@ export default function OpportunitiesPage() {
 	
 	// Check if user has SuperAdmin or Finance role
 	const userRole = (staffInfo?.role || "").toLowerCase();
-	const shouldIncludeAll = userRole === "superadmin" || userRole === "finance";
+	const isSuperAdmin = userRole === "superadmin" || userRole === "finance";
+	
+	// For project-manager control panel, always filter by assigned user (unless SuperAdmin/Finance)
+	// The backend will automatically filter by the logged-in user's email if includeAll is not set
+	const shouldIncludeAll = isSuperAdmin && controlPanel !== "project-manager";
 	
 	// Fetch opportunities on component mount
 	useEffect(() => {
 		loadOpportunities();
-	}, [statusFilter, searchTerm, shouldIncludeAll]);
+	}, [statusFilter, searchTerm, shouldIncludeAll, staffInfo, controlPanel]);
 
 	const loadOpportunities = async () => {
 		try {
@@ -91,7 +95,8 @@ export default function OpportunitiesPage() {
 				params.search = searchTerm;
 			}
 
-			// Include all opportunities for SuperAdmin and Finance roles
+			// Include all opportunities only for SuperAdmin and Finance roles (and NOT in project-manager control panel)
+			// For project-manager control panel, always show only assigned opportunities
 			if (shouldIncludeAll) {
 				params.includeAll = true;
 			}

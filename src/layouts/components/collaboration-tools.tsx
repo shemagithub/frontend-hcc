@@ -8,6 +8,9 @@ import { useNavigate } from "react-router";
 import opportunityService from "@/api/services/opportunityService";
 import { useCurrencyFormat } from "@/hooks/use-currency-format";
 import { toast } from "sonner";
+import { useControlPanelPath, getControlPanelPath } from "@/hooks/use-control-panel-path";
+import { getConversations } from "@/api/services/messengerService";
+import { useStaffInfo } from "@/store/staffStore";
 
 interface ApprovalItem {
 	id: string;
@@ -42,43 +45,33 @@ const formatTimeAgo = (date: string | Date | null | undefined): string => {
 	return past.toLocaleDateString();
 };
 
+interface MessageItem {
+	id: string;
+	from: string;
+	message: string;
+	time: string;
+	unread: boolean;
+	project?: string;
+}
+
 export default function CollaborationTools() {
 	const [open, setOpen] = useState(false);
 	const [activeTab, setActiveTab] = useState("messages");
 	const navigate = useNavigate();
 	const { formatCurrency } = useCurrencyFormat();
 	const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
+	const [messages, setMessages] = useState<MessageItem[]>([]);
 	const [isLoading, setIsLoading] = useState(false);
+	const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+	const basePath = useControlPanelPath();
+	const staff = useStaffInfo();
 
-	// Mock data for messages (can be replaced with real data later)
-	const collaborationData = {
-		messages: [
-			{
-				id: "1",
-				from: "John Smith",
-				message: "Can you review the fuel consumption report?",
-				time: "5 min ago",
-				unread: true,
-				project: "Highway Construction",
-			},
-			{
-				id: "2",
-				from: "Sarah Wilson",
-				message: "Meeting moved to 3 PM today",
-				time: "15 min ago",
-				unread: true,
-				project: "Bridge Renovation",
-			},
-			{
-				id: "3",
-				from: "Mike Johnson",
-				message: "Vehicle KAB 789C needs maintenance",
-				time: "1 hour ago",
-				unread: false,
-				project: "Transport",
-			},
-		],
-	};
+	// Fetch messages for logged-in user
+	useEffect(() => {
+		if (open && activeTab === "messages" && staff.id) {
+			loadMessages();
+		}
+	}, [open, activeTab, staff.id]);
 
 	// Fetch pending approvals
 	useEffect(() => {
@@ -86,6 +79,35 @@ export default function CollaborationTools() {
 			loadApprovals();
 		}
 	}, [open, activeTab]);
+
+	const loadMessages = async () => {
+		if (!staff.id) return;
+		try {
+			setIsLoadingMessages(true);
+			const conversations = await getConversations();
+			
+			// Transform conversations to message items
+			const messageItems: MessageItem[] = conversations
+				.filter((conv) => conv.lastMessage)
+				.map((conv) => ({
+					id: conv.id,
+					from: `${conv.participant.firstName} ${conv.participant.lastName}`.trim() || conv.participant.email,
+					message: conv.lastMessage?.content || "",
+					time: formatTimeAgo(conv.lastMessage?.timestamp || conv.lastActivity),
+					unread: (conv.unreadCount || 0) > 0,
+					project: conv.participant.department || "",
+				}))
+				.slice(0, 10); // Limit to 10 for display
+			
+			setMessages(messageItems);
+		} catch (error: any) {
+			console.error("Error loading messages:", error);
+			toast.error("Failed to load messages");
+			setMessages([]);
+		} finally {
+			setIsLoadingMessages(false);
+		}
+	};
 
 	const loadApprovals = async () => {
 		try {
@@ -170,7 +192,7 @@ export default function CollaborationTools() {
 		}
 	};
 
-	const unreadMessages = collaborationData.messages.filter((msg) => msg.unread).length;
+	const unreadMessages = messages.filter((msg) => msg.unread).length;
 	const pendingApprovals = approvals.length;
 
 	const getPriorityColor = (priority: string) => {
@@ -261,24 +283,37 @@ export default function CollaborationTools() {
 						{/* Messages Tab */}
 						{activeTab === "messages" && (
 							<div className="space-y-3 max-h-64 overflow-y-auto">
-								{collaborationData.messages.map((message) => (
-									<div
-										key={message.id}
-										className={`p-3 rounded-lg ${message.unread ? "bg-blue-50 border border-blue-200" : "bg-gray-50"}`}
-									>
-										<div className="flex items-start gap-2">
-											<div className={`w-2 h-2 rounded-full mt-2 ${message.unread ? "bg-blue-500" : "bg-gray-300"}`} />
-											<div className="flex-1">
-												<div className="flex items-center justify-between">
-													<Text className="text-sm font-medium">{message.from}</Text>
-													<Text className="text-xs text-muted-foreground">{message.time}</Text>
+								{isLoadingMessages ? (
+									<div className="flex items-center justify-center py-4">
+										<Icon icon="solar:loading-bold-duotone" className="h-6 w-6 animate-spin" />
+										<Text className="ml-2 text-sm text-muted-foreground">Loading messages...</Text>
+									</div>
+								) : messages.length === 0 ? (
+									<div className="text-center py-4">
+										<Text className="text-sm text-muted-foreground">No messages</Text>
+									</div>
+								) : (
+									messages.map((message) => (
+										<div
+											key={message.id}
+											className={`p-3 rounded-lg ${message.unread ? "bg-blue-50 border border-blue-200" : "bg-gray-50"}`}
+										>
+											<div className="flex items-start gap-2">
+												<div className={`w-2 h-2 rounded-full mt-2 ${message.unread ? "bg-blue-500" : "bg-gray-300"}`} />
+												<div className="flex-1">
+													<div className="flex items-center justify-between">
+														<Text className="text-sm font-medium">{message.from}</Text>
+														<Text className="text-xs text-muted-foreground">{message.time}</Text>
+													</div>
+													{message.project && (
+														<Text className="text-xs text-muted-foreground mb-1">{message.project}</Text>
+													)}
+													<Text className="text-sm">{message.message}</Text>
 												</div>
-												<Text className="text-xs text-muted-foreground mb-1">{message.project}</Text>
-												<Text className="text-sm">{message.message}</Text>
 											</div>
 										</div>
-									</div>
-								))}
+									))
+								)}
 							</div>
 						)}
 
@@ -349,7 +384,8 @@ export default function CollaborationTools() {
 								size="sm" 
 								className="flex-1"
 								onClick={() => {
-									navigate("/collaboration/messenger");
+									const path = getControlPanelPath("/collaboration/messenger", basePath);
+									navigate(path);
 									setOpen(false);
 								}}
 							>
@@ -361,7 +397,8 @@ export default function CollaborationTools() {
 								size="sm" 
 								className="flex-1"
 								onClick={() => {
-									navigate("/settings/system");
+									const path = getControlPanelPath("/settings/system", basePath);
+									navigate(path);
 									setOpen(false);
 								}}
 							>

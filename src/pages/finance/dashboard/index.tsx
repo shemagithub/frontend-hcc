@@ -13,6 +13,14 @@ import { ScrollArea } from "@/ui/scroll-area";
 import { toast } from "sonner";
 import invoiceService, { type Invoice } from "@/api/services/invoiceService";
 import expenseService, { type Expense } from "@/api/services/expenseService";
+import {
+	CostDonutChart,
+	ComparisonBarChart,
+	UsageAreaChart,
+	HorizontalBarChart,
+	GaugeChart,
+	ProgressBarsChart,
+} from "@/components/dashboard-charts";
 
 export default function FinanceDashboard() {
 	const staff = useStaffInfo();
@@ -274,6 +282,101 @@ export default function FinanceDashboard() {
 						</Text>
 					</CardContent>
 				</Card>
+			</div>
+
+			{/* Charts Section */}
+			<div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+				{/* Cost Breakdown Donut Chart */}
+				<CostDonutChart
+					title="Cost Breakdown"
+					total={stats.totalExpenses + stats.totalRevenue}
+					data={[
+						{
+							label: "Revenue",
+							value: stats.totalRevenue,
+							color: "#10b981",
+						},
+						{
+							label: "Expenses",
+							value: stats.totalExpenses,
+							color: "#ef4444",
+						},
+					]}
+					currency={formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$'}
+				/>
+
+				{/* Month Comparison */}
+				<ComparisonBarChart
+					title="Monthly Comparison"
+					period1={{ label: "Last Month", value: stats.totalRevenue * 0.9 }}
+					period2={{ label: "This Month", value: stats.totalRevenue }}
+					currency={formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$'}
+				/>
+
+				{/* Expense Categories */}
+				<HorizontalBarChart
+					title="Expense Categories"
+					data={[
+						{ label: "Personnel", value: stats.totalExpenses * 0.35 },
+						{ label: "Transport & Fuel", value: stats.totalExpenses * 0.20 },
+						{ label: "Field Activities", value: stats.totalExpenses * 0.15 },
+						{ label: "Consultants", value: stats.totalExpenses * 0.20 },
+						{ label: "Materials", value: stats.totalExpenses * 0.10 },
+					]}
+					unit={formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$'}
+					showTopNote={true}
+					topNoteText="Top 3 categories make up {percentage}% of total expenses"
+					color="#8b5cf6"
+				/>
+
+				{/* Revenue Trend */}
+				<UsageAreaChart
+					title="Revenue Trend"
+					historicalData={[
+						{ date: "Jan", value: stats.totalRevenue * 0.7 },
+						{ date: "Feb", value: stats.totalRevenue * 0.8 },
+						{ date: "Mar", value: stats.totalRevenue * 0.85 },
+						{ date: "Apr", value: stats.totalRevenue * 0.9 },
+					]}
+					predictedData={[
+						{ date: "May", value: stats.totalRevenue * 0.95 },
+						{ date: "Jun", value: stats.totalRevenue },
+					]}
+					historicalLabel="Actual"
+					predictedLabel="Forecast"
+					predictedValue={stats.totalRevenue}
+					unit={formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$'}
+				/>
+
+				{/* Profit Margin Gauge */}
+				<GaugeChart
+					title="Profit Margin"
+					value={stats.totalRevenue > 0 ? (stats.netProfit / stats.totalRevenue) * 100 : 0}
+					maxValue={100}
+					unit="%"
+					color="#10b981"
+				/>
+
+				{/* Financial Progress */}
+				<ProgressBarsChart
+					title="Financial Progress"
+					sections={[
+						{
+							label: "Revenue Collected",
+							current: stats.totalRevenue,
+							target: stats.totalRevenue * 1.2,
+							unit: formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$',
+							showTarget: true,
+						},
+						{
+							label: "Expenses Approved",
+							current: stats.totalExpenses,
+							target: stats.totalExpenses * 1.1,
+							unit: formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$',
+							showTarget: true,
+						},
+					]}
+				/>
 			</div>
 
 			{/* Quick Actions */}

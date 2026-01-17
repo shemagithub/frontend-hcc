@@ -4,27 +4,75 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
 import { useNavigate } from "react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Progress } from "@/ui/progress";
 import { Input } from "@/ui/input";
-
-// Mock data
-const mockProjects = [
-	{ id: 1, name: "WASAC Water Supply", client: "WASAC", department: "Water Resources", budget: 5000000, actual: 4250000, remaining: 750000, health: "On Track", progress: 65 },
-	{ id: 2, name: "RWB Infrastructure", client: "RWB", department: "Water Resources", budget: 3500000, actual: 2800000, remaining: 700000, health: "On Track", progress: 45 },
-	{ id: 3, name: "REMA Impact Study", client: "REMA", department: "Water Resources", budget: 2500000, actual: 2200000, remaining: 300000, health: "Warning", progress: 80 },
-];
+import { toast } from "sonner";
+import financeProjectService, { type ProjectFinancial } from "@/api/services/financeProjectService";
+import { TableActions } from "@/components/table-actions";
+import projectService from "@/api/services/projectService";
 
 export default function ProjectsPage() {
 	const navigate = useNavigate();
 	const [searchTerm, setSearchTerm] = useState("");
+	const [projects, setProjects] = useState<ProjectFinancial[]>([]);
+	const [loading, setLoading] = useState(true);
+	const [isDeleting, setIsDeleting] = useState(false);
 
-	const filteredProjects = mockProjects.filter(p => 
+	useEffect(() => {
+		loadProjects();
+	}, []);
+
+	const loadProjects = async () => {
+		try {
+			setLoading(true);
+			const data = await financeProjectService.getProjects();
+			setProjects(data);
+		} catch (error: any) {
+			console.error('Error loading projects:', error);
+			toast.error(error.message || 'Failed to load projects');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	const filteredProjects = projects.filter(p => 
 		p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
 		p.client.toLowerCase().includes(searchTerm.toLowerCase()) ||
 		p.department.toLowerCase().includes(searchTerm.toLowerCase())
 	);
+
+	const handleViewProject = (project: ProjectFinancial) => {
+		// Find project by name or navigate to project details
+		navigate(`/projects/${project.id || project.projectId || ''}`);
+	};
+
+	const handleUpdateProject = (project: ProjectFinancial) => {
+		navigate(`/projects/${project.id || project.projectId || ''}?tab=edit`);
+	};
+
+	const handleDeleteProject = async (project: ProjectFinancial) => {
+		if (!confirm(`Are you sure you want to delete "${project.name}"? This action cannot be undone.`)) {
+			return;
+		}
+
+		try {
+			setIsDeleting(true);
+			// Use projectService to delete
+			const projectId = project.id || project.projectId;
+			if (projectId) {
+				await projectService.deleteProject(projectId);
+				toast.success('Project deleted successfully');
+				loadProjects(); // Reload the list
+			}
+		} catch (error: any) {
+			console.error('Error deleting project:', error);
+			toast.error(error.message || 'Failed to delete project');
+		} finally {
+			setIsDeleting(false);
+		}
+	};
 
 	return (
 		<div className="space-y-6">
@@ -68,10 +116,24 @@ export default function ProjectsPage() {
 								<TableHead>Remaining</TableHead>
 								<TableHead>Progress</TableHead>
 								<TableHead>Health</TableHead>
+								<TableHead className="w-0 text-right">Actions</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{filteredProjects.map((project) => {
+							{loading ? (
+								<TableRow>
+									<TableCell colSpan={9} className="text-center py-8">
+										Loading projects...
+									</TableCell>
+								</TableRow>
+							) : filteredProjects.length === 0 ? (
+								<TableRow>
+									<TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+										No projects found
+									</TableCell>
+								</TableRow>
+							) : (
+								filteredProjects.map((project) => {
 								const spentPercent = (project.actual / project.budget) * 100;
 								return (
 									<TableRow key={project.id}>
@@ -92,9 +154,17 @@ export default function ProjectsPage() {
 												{project.health}
 											</Badge>
 										</TableCell>
+										<TableCell className="text-right">
+											<TableActions
+												onView={() => handleViewProject(project)}
+												onUpdate={() => handleUpdateProject(project)}
+												onDelete={() => handleDeleteProject(project)}
+												isDeleting={isDeleting}
+											/>
+										</TableCell>
 									</TableRow>
 								);
-							})}
+							}))}
 						</TableBody>
 					</Table>
 				</CardContent>

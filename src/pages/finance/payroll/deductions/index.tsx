@@ -1,10 +1,104 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { Button } from "@/ui/button";
 import { Badge } from "@/ui/badge";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
+import { Input } from "@/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
+import { toast } from "sonner";
+import deductionService, { type Deduction } from "@/api/services/deductionService";
+import { useCurrencyFormat } from "@/hooks/use-currency-format";
+import staffService from "@/api/services/staffService";
 
 export default function DeductionsPage() {
+	const navigate = useNavigate();
+	const [deductions, setDeductions] = useState<Deduction[]>([]);
+	const [isLoading, setIsLoading] = useState(true);
+	const [stats, setStats] = useState({
+		total: 0,
+		totalActive: 0,
+		totalAmount: 0,
+		byType: {} as Record<string, { count: number; amount: number }>,
+	});
+	const [staff, setStaff] = useState<any[]>([]);
+	const [filters, setFilters] = useState({
+		staffId: "",
+		deductionType: "",
+		status: "",
+		search: "",
+	});
+
+	useEffect(() => {
+		loadData();
+		loadStaff();
+	}, [filters]);
+
+	const loadData = async () => {
+		try {
+			setIsLoading(true);
+			const params: any = {
+				page: 1,
+				limit: 100,
+			};
+			if (filters.staffId) params.staffId = parseInt(filters.staffId);
+			if (filters.deductionType) params.deductionType = filters.deductionType;
+			if (filters.status) params.status = filters.status;
+			if (filters.search) params.search = filters.search;
+
+			const response = await deductionService.getDeductions(params);
+			setDeductions(response?.data || []);
+			if (response?.stats) {
+				setStats(response.stats);
+			}
+		} catch (error: any) {
+			console.error("Error loading deductions:", error);
+			toast.error(error.message || "Failed to load deductions");
+			setDeductions([]);
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const loadStaff = async () => {
+		try {
+			const response = await staffService.getStaffList({ limit: 100 });
+			setStaff(response?.data || []);
+		} catch (error) {
+			console.error("Error loading staff:", error);
+		}
+	};
+
+	const { formatCurrency } = useCurrencyFormat();
+
+	const getTypeColor = (type: string) => {
+		switch (type) {
+			case "tax":
+				return "destructive";
+			case "social":
+				return "info";
+			case "benefit":
+				return "success";
+			case "retirement":
+				return "default";
+			default:
+				return "secondary";
+		}
+	};
+
+	const getStatusColor = (status: string) => {
+		switch (status) {
+			case "active":
+				return "success";
+			case "inactive":
+				return "secondary";
+			default:
+				return "default";
+		}
+	};
+
 	return (
 		<div className="space-y-6">
 			{/* Header */}
@@ -15,13 +109,13 @@ export default function DeductionsPage() {
 						Manage salary deductions and benefits
 					</Text>
 				</div>
-				<Button>
+				<Button onClick={() => navigate("/finance/payroll/deductions/add")}>
 					<Icon icon="solar:minus-circle-bold-duotone" size={18} className="mr-2" />
 					Add Deduction
 				</Button>
 			</div>
 
-			{/* Deduction Stats */}
+			{/* Stats */}
 			<div className="grid grid-cols-1 md:grid-cols-4 gap-6">
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -29,7 +123,7 @@ export default function DeductionsPage() {
 						<Icon icon="solar:minus-circle-bold-duotone" size={20} className="text-red-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-red-600">$8,450</div>
+						<div className="text-2xl font-bold text-red-600">{formatCurrency(stats.totalAmount)}</div>
 						<Text variant="body2" className="text-red-600">
 							This month
 						</Text>
@@ -42,7 +136,9 @@ export default function DeductionsPage() {
 						<Icon icon="solar:receipt-bold-duotone" size={20} className="text-blue-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-blue-600">$5,200</div>
+						<div className="text-2xl font-bold text-blue-600">
+							{formatCurrency(stats.byType?.tax?.amount || 0)}
+						</div>
 						<Text variant="body2" className="text-blue-600">
 							Income tax
 						</Text>
@@ -55,7 +151,9 @@ export default function DeductionsPage() {
 						<Icon icon="solar:heart-bold-duotone" size={20} className="text-green-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-green-600">$2,100</div>
+						<div className="text-2xl font-bold text-green-600">
+							{formatCurrency(stats.byType?.benefit?.amount || 0)}
+						</div>
 						<Text variant="body2" className="text-green-600">
 							Health insurance
 						</Text>
@@ -64,17 +162,67 @@ export default function DeductionsPage() {
 
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Other</CardTitle>
-						<Icon icon="solar:settings-bold-duotone" size={20} className="text-purple-600" />
+						<CardTitle className="text-sm font-medium">Active</CardTitle>
+						<Icon icon="solar:check-circle-bold-duotone" size={20} className="text-purple-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-purple-600">$1,150</div>
+						<div className="text-2xl font-bold text-purple-600">{stats.totalActive}</div>
 						<Text variant="body2" className="text-purple-600">
-							Miscellaneous
+							Active deductions
 						</Text>
 					</CardContent>
 				</Card>
 			</div>
+
+			{/* Filters */}
+			<Card>
+				<CardContent className="pt-6">
+					<div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+						<Input
+							placeholder="Search deductions..."
+							value={filters.search}
+							onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+						/>
+						<Select value={filters.staffId || "all"} onValueChange={(value) => setFilters({ ...filters, staffId: value === "all" ? "" : value })}>
+							<SelectTrigger>
+								<SelectValue placeholder="All Staff" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Staff</SelectItem>
+								{staff.map((s) => (
+									<SelectItem key={s.id} value={s.id?.toString() || ""}>
+										{s.firstName} {s.lastName}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select value={filters.deductionType || "all"} onValueChange={(value) => setFilters({ ...filters, deductionType: value === "all" ? "" : value })}>
+							<SelectTrigger>
+								<SelectValue placeholder="All Types" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Types</SelectItem>
+								<SelectItem value="tax">Tax</SelectItem>
+								<SelectItem value="social">Social Security</SelectItem>
+								<SelectItem value="benefit">Benefits</SelectItem>
+								<SelectItem value="retirement">Retirement</SelectItem>
+								<SelectItem value="other">Other</SelectItem>
+							</SelectContent>
+						</Select>
+						<Select value={filters.status || "all"} onValueChange={(value) => setFilters({ ...filters, status: value === "all" ? "" : value })}>
+							<SelectTrigger>
+								<SelectValue placeholder="All Statuses" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Statuses</SelectItem>
+								<SelectItem value="active">Active</SelectItem>
+								<SelectItem value="inactive">Inactive</SelectItem>
+								<SelectItem value="cancelled">Cancelled</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+				</CardContent>
+			</Card>
 
 			{/* Deductions List */}
 			<Card>
@@ -85,62 +233,58 @@ export default function DeductionsPage() {
 					</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<div className="space-y-4">
-						{[
-							{ name: 'Federal Income Tax', amount: 3200, type: 'tax', percentage: 7.1 },
-							{ name: 'State Income Tax', amount: 2000, type: 'tax', percentage: 4.4 },
-							{ name: 'Social Security', amount: 1800, type: 'social', percentage: 4.0 },
-							{ name: 'Medicare', amount: 300, type: 'social', percentage: 0.7 },
-							{ name: 'Health Insurance', amount: 2100, type: 'benefit', percentage: 4.6 },
-							{ name: 'Dental Insurance', amount: 450, type: 'benefit', percentage: 1.0 },
-							{ name: '401(k) Contribution', amount: 1200, type: 'retirement', percentage: 2.7 },
-							{ name: 'Life Insurance', amount: 200, type: 'benefit', percentage: 0.4 },
-						].map((deduction, index) => (
-							<div key={index} className="flex items-center justify-between p-4 border rounded-lg">
-								<div className="flex items-center gap-4">
-									<div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-										deduction.type === 'tax' ? 'bg-red-100' :
-										deduction.type === 'social' ? 'bg-blue-100' :
-										deduction.type === 'benefit' ? 'bg-green-100' : 'bg-purple-100'
-									}`}>
-										<Icon 
-											icon={
-												deduction.type === 'tax' ? "solar:receipt-bold-duotone" :
-												deduction.type === 'social' ? "solar:users-group-rounded-bold-duotone" :
-												deduction.type === 'benefit' ? "solar:heart-bold-duotone" : "solar:wallet-bold-duotone"
-											} 
-											size={20} 
-											className={
-												deduction.type === 'tax' ? "text-red-600" :
-												deduction.type === 'social' ? "text-blue-600" :
-												deduction.type === 'benefit' ? "text-green-600" : "text-purple-600"
-											} 
-										/>
-									</div>
-									<div>
-										<Text className="font-semibold">{deduction.name}</Text>
-										<Text variant="body2" className="text-gray-500">
-											{deduction.percentage}% of gross salary
-										</Text>
-									</div>
-								</div>
-								<div className="flex items-center gap-4">
-									<div className="text-right">
-										<Text className="font-semibold text-red-600">${deduction.amount.toLocaleString()}</Text>
-										<Text variant="body2" className="text-gray-500">
-											Monthly deduction
-										</Text>
-									</div>
-									<Badge variant="outline" className="text-red-600 border-red-200">
-										{deduction.type}
-									</Badge>
-									<Button variant="outline" size="sm">
-										<Icon icon="solar:pen-bold-duotone" size={16} />
-									</Button>
-								</div>
-							</div>
-						))}
-					</div>
+					{isLoading ? (
+						<div className="text-center py-8">
+							<Text>Loading deductions...</Text>
+						</div>
+					) : deductions.length === 0 ? (
+						<div className="text-center py-8">
+							<Text className="text-gray-500">No deductions found</Text>
+						</div>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Deduction ID</TableHead>
+									<TableHead>Staff Member</TableHead>
+									<TableHead>Name</TableHead>
+									<TableHead>Type</TableHead>
+									<TableHead>Amount</TableHead>
+									<TableHead>Percentage</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{deductions.map((deduction) => (
+									<TableRow key={deduction.id}>
+										<TableCell className="font-medium">{deduction.deductionId}</TableCell>
+										<TableCell>
+											{deduction.staffFirstName} {deduction.staffLastName}
+										</TableCell>
+										<TableCell className="font-medium">{deduction.name}</TableCell>
+										<TableCell>
+											<Badge variant={getTypeColor(deduction.deductionType) as any}>
+												{deduction.deductionType}
+											</Badge>
+										</TableCell>
+										<TableCell className="font-semibold text-red-600">{formatCurrency(deduction.amount)}</TableCell>
+										<TableCell>{deduction.percentage ? `${deduction.percentage}%` : "N/A"}</TableCell>
+										<TableCell>
+											<Badge variant={getStatusColor(deduction.status) as any}>
+												{deduction.status}
+											</Badge>
+										</TableCell>
+										<TableCell>
+											<Button variant="outline" size="sm">
+												<Icon icon="solar:pen-bold-duotone" size={16} />
+											</Button>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					)}
 				</CardContent>
 			</Card>
 		</div>

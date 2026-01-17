@@ -34,12 +34,16 @@ interface EditStaffForm {
 // Control Panel Options
 const CONTROL_PANELS = [
 	{ value: "dashboard", label: "SuperAdmin Dashboard" },
+	{ value: "finance-department", label: "Finance Department Control Panel" },
 	{ value: "finance", label: "Finance Control Panel" },
 	{ value: "finance-project", label: "Finance Project Control Panel" },
 	{ value: "logistic", label: "Logistic Control Panel" },
 	{ value: "logistic-project", label: "Logistic Project Control Panel" },
 	{ value: "department-director", label: "Department Director Control Panel" },
 	{ value: "project-manager", label: "Project Manager Control Panel" },
+	{ value: "team-skills", label: "Team Skills Control Panel" },
+	{ value: "employee", label: "Employee Control Panel" },
+	{ value: "driver", label: "Driver Control Panel" },
 ] as const;
 
 export default function EditStaffPage() {
@@ -93,23 +97,26 @@ export default function EditStaffPage() {
 
 				// Load staff data
 				const staffResponse = await staffService.getStaffById(parseInt(id));
-				const staff = staffResponse.data;
+				// Handle both response formats: { success: true, data: {...} } or direct data
+				const staff = staffResponse?.data || staffResponse;
 
-				if (staff) {
+				if (staff && staff.id) {
 					setFormData({
-						firstName: staff.firstName,
-						lastName: staff.lastName,
-						email: staff.email,
+						firstName: staff.firstName || "",
+						lastName: staff.lastName || "",
+						email: staff.email || "",
 						phone: staff.phone || "",
 						department: staff.departmentName || staff.department || "",
 						departmentId: staff.departmentId || null,
-						position: staff.position,
-						role: staff.role,
+						position: staff.position || "",
+						role: staff.role || "",
 						controlPanel: staff.controlPanel || "",
-						status: staff.status,
+						status: staff.status || "pending",
 						notes: staff.notes || "",
 						profileImage: staff.profileImage || staff.avatar || null,
 					});
+				} else {
+					throw new Error('Staff member not found');
 				}
 			} catch (error) {
 				console.error('Error loading staff data:', error);
@@ -153,6 +160,25 @@ export default function EditStaffPage() {
 					...prev,
 					departmentId: value as number,
 					department: selectedDept.name,
+				}));
+			}
+		}
+	};
+
+	const handleDepartmentChange = (value: string) => {
+		const deptId = parseInt(value);
+		const selectedDept = departments.find(dept => dept.id === deptId);
+		if (selectedDept) {
+			setFormData((prev) => ({
+				...prev,
+				departmentId: deptId,
+				department: selectedDept.name,
+			}));
+			// Clear department error
+			if (errors.departmentId) {
+				setErrors((prev) => ({
+					...prev,
+					departmentId: undefined,
 				}));
 			}
 		}
@@ -256,27 +282,43 @@ export default function EditStaffPage() {
 		try {
 			setIsSaving(true);
 
+			// Prepare update data - only include fields that have values
+			const controlPanelValue = formData.controlPanel?.trim();
 			const updateData: UpdateStaffRequest = {
-				firstName: formData.firstName,
-				lastName: formData.lastName,
-				email: formData.email,
-				phone: formData.phone || undefined,
-				department: formData.department,
+				firstName: formData.firstName.trim(),
+				lastName: formData.lastName.trim(),
+				email: formData.email.trim(),
+				phone: formData.phone?.trim() || undefined,
+				department: formData.department?.trim() || undefined,
 				departmentId: formData.departmentId || undefined,
-				position: formData.position,
-				role: formData.role,
-				controlPanel: formData.controlPanel || undefined,
+				position: formData.position.trim(),
+				role: formData.role.trim(),
+				// Send controlPanel value or undefined (empty string will be converted to null by backend)
+				controlPanel: controlPanelValue ? controlPanelValue : undefined,
 				status: formData.status,
-				notes: formData.notes || undefined,
+				notes: formData.notes?.trim() || undefined,
 				profileImage: formData.profileImage || undefined,
 			};
 
-			await staffService.updateStaff(parseInt(id), updateData);
+			console.log('Updating staff with data:', { ...updateData, profileImage: updateData.profileImage ? '[BASE64_IMAGE]' : undefined });
+
+			const response = await staffService.updateStaff(parseInt(id), updateData);
+			
+			// Check if update was successful
+			if (response?.success === false) {
+				throw new Error(response.message || 'Failed to update staff member');
+			}
+
 			toast.success('Staff member updated successfully');
-			navigate('/teams/staff-users');
+			
+			// Navigate back after a short delay to show success message
+			setTimeout(() => {
+				navigate('/teams/staff-users');
+			}, 500);
 		} catch (error: any) {
 			console.error('Error updating staff:', error);
-			toast.error(error.message || 'Failed to update staff member');
+			const errorMessage = error?.response?.data?.message || error?.message || 'Failed to update staff member';
+			toast.error(errorMessage);
 		} finally {
 			setIsSaving(false);
 		}
@@ -398,18 +440,22 @@ export default function EditStaffPage() {
 								<Label htmlFor="department">Department *</Label>
 								<Select
 									value={formData.departmentId?.toString() || ""}
-									onValueChange={(value) => handleInputChange("departmentId", parseInt(value))}
+									onValueChange={handleDepartmentChange}
 									disabled={isLoadingDepartments}
 								>
 									<SelectTrigger className={errors.departmentId ? "border-destructive" : ""}>
 										<SelectValue placeholder={isLoadingDepartments ? "Loading departments..." : "Select department"} />
 									</SelectTrigger>
 									<SelectContent>
-										{departments.map((dept) => (
-											<SelectItem key={dept.id} value={dept.id.toString()}>
-												{dept.name} ({dept.departmentCode})
-											</SelectItem>
-										))}
+										{departments.length > 0 ? (
+											departments.map((dept) => (
+												<SelectItem key={dept.id} value={dept.id.toString()}>
+													{dept.name} {dept.departmentCode ? `(${dept.departmentCode})` : ''}
+												</SelectItem>
+											))
+										) : (
+											<SelectItem value="" disabled>No departments available</SelectItem>
+										)}
 									</SelectContent>
 								</Select>
 								{errors.departmentId && <p className="text-sm text-destructive">{errors.departmentId}</p>}

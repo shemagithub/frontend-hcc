@@ -5,8 +5,31 @@ import { Label } from "@/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
+import financeReportsService from "@/api/services/financeReportsService";
+import { useState } from "react";
+import { toast } from "sonner";
 
 export default function CustomReportsPage() {
+	const [format, setFormat] = useState<"pdf" | "excel" | "csv">("pdf");
+	const [exporting, setExporting] = useState(false);
+
+	const handleGenerateCustomReport = async () => {
+		try {
+			setExporting(true);
+			await financeReportsService.exportFinancialReport({
+				periodType: "custom",
+				// For now we just send the format; you can wire up specific dates later
+				format,
+			});
+			toast.success("Custom financial report generated successfully.");
+		} catch (error: any) {
+			console.error("Error exporting custom report:", error);
+			toast.error(error?.message || "Failed to generate custom report");
+		} finally {
+			setExporting(false);
+		}
+	};
+
 	return (
 		<div className="space-y-6">
 			{/* Header */}
@@ -98,7 +121,7 @@ export default function CustomReportsPage() {
 
 						<div>
 							<Label htmlFor="format">Export Format</Label>
-							<Select>
+							<Select value={format} onValueChange={(value: "pdf" | "excel" | "csv") => setFormat(value)}>
 								<SelectTrigger>
 									<SelectValue placeholder="Select format" />
 								</SelectTrigger>
@@ -116,9 +139,9 @@ export default function CustomReportsPage() {
 								<Icon icon="solar:eye-bold-duotone" size={18} className="mr-2" />
 								Preview
 							</Button>
-							<Button className="flex-1">
+							<Button className="flex-1" onClick={handleGenerateCustomReport} disabled={exporting}>
 								<Icon icon="solar:download-bold-duotone" size={18} className="mr-2" />
-								Generate
+								{exporting ? "Generating..." : "Generate"}
 							</Button>
 						</div>
 					</CardContent>

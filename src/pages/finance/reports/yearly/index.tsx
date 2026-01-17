@@ -3,8 +3,29 @@ import { Button } from "@/ui/button";
 import { Badge } from "@/ui/badge";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
+import financeReportsService from "@/api/services/financeReportsService";
+import { useState } from "react";
+import { toast } from "sonner";
 
 export default function YearlyReportsPage() {
+	const [exporting, setExporting] = useState(false);
+
+	const handleGenerateYearlyReport = async () => {
+		try {
+			setExporting(true);
+			await financeReportsService.exportFinancialReport({
+				periodType: "yearly",
+				format: "pdf",
+			});
+			toast.success("Yearly financial report generated successfully.");
+		} catch (error: any) {
+			console.error("Error exporting yearly report:", error);
+			toast.error(error?.message || "Failed to generate yearly report");
+		} finally {
+			setExporting(false);
+		}
+	};
+
 	return (
 		<div className="space-y-6">
 			{/* Header */}
@@ -15,9 +36,9 @@ export default function YearlyReportsPage() {
 						Generate and view annual financial reports
 					</Text>
 				</div>
-				<Button>
+				<Button onClick={handleGenerateYearlyReport} disabled={exporting}>
 					<Icon icon="solar:document-add-bold-duotone" size={18} className="mr-2" />
-					Generate Report
+					{exporting ? "Generating..." : "Generate Report"}
 				</Button>
 			</div>
 

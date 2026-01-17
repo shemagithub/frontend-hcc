@@ -14,6 +14,7 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import roleService, { type Role, type CreateRoleRequest } from "@/api/services/roleService";
 import staffService, { type StaffUser } from "@/api/services/staffService";
+import userPermissionService, { type UserPermission, type SetPermissionRequest } from "@/api/services/userPermissionService";
 
 // Comprehensive permission categories covering all website pages
 const permissionCategories = [
@@ -131,6 +132,7 @@ export default function UserRolesPermissions() {
 	const [showEditRole, setShowEditRole] = useState<number | null>(null);
 	const [showUserDetails, setShowUserDetails] = useState<string | null>(null);
 	const [showBulkAssignDialog, setShowBulkAssignDialog] = useState(false);
+	const [showUserPermissionsDialog, setShowUserPermissionsDialog] = useState<number | null>(null);
 	
 	// API state
 	const [roles, setRoles] = useState<Role[]>([]);
@@ -141,6 +143,12 @@ export default function UserRolesPermissions() {
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [isUpdatingUserRole, setIsUpdatingUserRole] = useState(false);
 	const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 });
+	
+	// User permissions state
+	const [userPermissions, setUserPermissions] = useState<UserPermission[]>([]);
+	const [isLoadingPermissions, setIsLoadingPermissions] = useState(false);
+	const [selectedUserPermissions, setSelectedUserPermissions] = useState<Record<string, 'allow' | 'deny' | 'inherit'>>({});
+	const [permissionStats, setPermissionStats] = useState({ total: 0, usersWithPermissions: 0, allowed: 0, denied: 0, inherited: 0 });
 	
 	// Form state
 	const [roleForm, setRoleForm] = useState<CreateRoleRequest>({
@@ -216,8 +224,89 @@ export default function UserRolesPermissions() {
 	useEffect(() => {
 		if (activeTab === "users") {
 			loadStaffUsers();
+		} else if (activeTab === "user-permissions") {
+			loadPermissionStats();
 		}
 	}, [activeTab]);
+
+	const loadPermissionStats = async () => {
+		try {
+			const response = await userPermissionService.getPermissionStats();
+			if (response.success) {
+				setPermissionStats(response.data);
+			}
+		} catch (error: any) {
+			console.error('Error loading permission stats:', error);
+		}
+	};
+
+	const loadUserPermissions = async (staffId: number) => {
+		try {
+			setIsLoadingPermissions(true);
+			const response = await userPermissionService.getStaffPermissions(staffId);
+			if (response.success && response.data) {
+				setUserPermissions(response.data);
+				// Convert to selected permissions format
+				const perms: Record<string, 'allow' | 'deny' | 'inherit'> = {};
+				response.data.forEach((perm: UserPermission) => {
+					perms[perm.permissionKey] = perm.permissionValue;
+				});
+				setSelectedUserPermissions(perms);
+			}
+		} catch (error: any) {
+			console.error('Error loading user permissions:', error);
+			toast.error(error.message || 'Failed to load user permissions');
+		} finally {
+			setIsLoadingPermissions(false);
+		}
+	};
+
+	const handleOpenUserPermissions = async (userId: number) => {
+		setShowUserPermissionsDialog(userId);
+		await loadUserPermissions(userId);
+	};
+
+	const handleSaveUserPermissions = async () => {
+		if (!showUserPermissionsDialog) return;
+
+		try {
+			setIsSubmitting(true);
+			const permissions: SetPermissionRequest[] = [];
+			
+			// Generate permissions for all categories
+			permissionCategories.forEach(category => {
+				category.permissions.forEach(perm => {
+					const key = `${category.name.toLowerCase()}_${perm}`;
+					const value = selectedUserPermissions[key] || 'inherit';
+					if (value !== 'inherit') {
+						permissions.push({
+							permissionKey: key,
+							permissionValue: value
+						});
+					}
+				});
+			});
+
+			await userPermissionService.setStaffPermissions(showUserPermissionsDialog, { permissions });
+			toast.success("User permissions updated successfully");
+			setShowUserPermissionsDialog(null);
+			setSelectedUserPermissions({});
+			loadPermissionStats();
+		} catch (error: any) {
+			console.error('Error saving user permissions:', error);
+			toast.error(error.message || 'Failed to save user permissions');
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
+	const toggleUserPermission = (category: string, permission: string, value: 'allow' | 'deny' | 'inherit') => {
+		const key = `${category}_${permission}`;
+		setSelectedUserPermissions(prev => ({
+			...prev,
+			[key]: value
+		}));
+	};
 
 	// Filter users
 	const filteredUsers = staffUsers.filter((user) => {
@@ -552,6 +641,14 @@ export default function UserRolesPermissions() {
 					<Icon icon="solar:users-group-rounded-bold-duotone" size={16} />
 					Users ({filteredUsers.length})
 				</Button>
+				<Button
+					variant={activeTab === "user-permissions" ? "default" : "ghost"}
+					onClick={() => setActiveTab("user-permissions")}
+					className="flex items-center gap-2"
+				>
+					<Icon icon="solar:key-bold-duotone" size={16} />
+					User Permissions ({permissionStats.usersWithPermissions})
+				</Button>
 			</div>
 
 			{/* Filters */}
@@ -813,14 +910,24 @@ export default function UserRolesPermissions() {
 												</Text>
 											</TableCell>
 											<TableCell>
+												<div className="flex items-center gap-2">
 													<Button
 														variant="ghost"
 														size="sm"
-																onClick={() => setShowUserDetails(user.id.toString())}
+														onClick={() => handleOpenUserPermissions(user.id)}
+														title="Manage Permissions"
+													>
+														<Icon icon="solar:key-bold-duotone" size={16} />
+													</Button>
+													<Button
+														variant="ghost"
+														size="sm"
+														onClick={() => setShowUserDetails(user.id.toString())}
 														title="View Details"
 													>
 														<Icon icon="solar:eye-bold-duotone" size={16} />
 													</Button>
+												</div>
 											</TableCell>
 										</TableRow>
 												);
@@ -1102,6 +1209,206 @@ export default function UserRolesPermissions() {
 							</Button>
 								</div>
 							</div>
+				</DialogContent>
+			</Dialog>
+
+			{/* User Permissions Tab */}
+			{activeTab === "user-permissions" && (
+				<Card>
+					<CardHeader>
+						<CardTitle className="flex items-center gap-2">
+							<Icon icon="solar:key-bold-duotone" size={20} />
+							User Permissions Management
+						</CardTitle>
+					</CardHeader>
+					<CardContent>
+						<div className="mb-4 p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+							<Text className="text-sm text-blue-900 dark:text-blue-100">
+								<Icon icon="solar:info-circle-bold-duotone" className="inline mr-2 h-4 w-4" />
+								<strong>Individual User Permissions:</strong> Assign specific permissions directly to users. 
+								These permissions override role-based permissions. Select a user from the Users tab and click 
+								the key icon to manage their individual permissions.
+							</Text>
+						</div>
+						<div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+							<Card>
+								<CardContent className="p-4">
+									<div className="flex items-center gap-3">
+										<Icon icon="solar:users-group-rounded-bold-duotone" size={24} className="text-blue-600" />
+										<div>
+											<Text className="text-2xl font-bold">{permissionStats.usersWithPermissions}</Text>
+											<Text className="text-sm text-muted-foreground">Users with Permissions</Text>
+										</div>
+									</div>
+								</CardContent>
+							</Card>
+							<Card>
+								<CardContent className="p-4">
+									<div className="flex items-center gap-3">
+										<Icon icon="solar:check-circle-bold-duotone" size={24} className="text-green-600" />
+										<div>
+											<Text className="text-2xl font-bold">{permissionStats.allowed}</Text>
+											<Text className="text-sm text-muted-foreground">Allowed Permissions</Text>
+										</div>
+									</div>
+								</CardContent>
+							</Card>
+							<Card>
+								<CardContent className="p-4">
+									<div className="flex items-center gap-3">
+										<Icon icon="solar:close-circle-bold-duotone" size={24} className="text-red-600" />
+										<div>
+											<Text className="text-2xl font-bold">{permissionStats.denied}</Text>
+											<Text className="text-sm text-muted-foreground">Denied Permissions</Text>
+										</div>
+									</div>
+								</CardContent>
+							</Card>
+							<Card>
+								<CardContent className="p-4">
+									<div className="flex items-center gap-3">
+										<Icon icon="solar:key-bold-duotone" size={24} className="text-purple-600" />
+										<div>
+											<Text className="text-2xl font-bold">{permissionStats.total}</Text>
+											<Text className="text-sm text-muted-foreground">Total Permissions</Text>
+										</div>
+									</div>
+								</CardContent>
+							</Card>
+						</div>
+						<div className="text-center py-8">
+							<Text className="text-muted-foreground">
+								Go to the "Users" tab and click the key icon next to any user to manage their individual permissions.
+							</Text>
+						</div>
+					</CardContent>
+				</Card>
+			)}
+
+			{/* User Permissions Dialog */}
+			<Dialog open={showUserPermissionsDialog !== null} onOpenChange={(open) => {
+				if (!open) {
+					setShowUserPermissionsDialog(null);
+					setSelectedUserPermissions({});
+					setUserPermissions([]);
+				}
+			}}>
+				<DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+					<DialogHeader>
+						<DialogTitle className="flex items-center gap-2">
+							<Icon icon="solar:key-bold-duotone" size={20} />
+							{showUserPermissionsDialog && filteredUsers.find(u => u.id === showUserPermissionsDialog) && (
+								<>Manage Permissions for {filteredUsers.find(u => u.id === showUserPermissionsDialog)?.firstName} {filteredUsers.find(u => u.id === showUserPermissionsDialog)?.lastName}</>
+							)}
+						</DialogTitle>
+						<DialogDescription>
+							Set individual permissions for this user. These permissions override role-based permissions.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-6 py-4">
+						{isLoadingPermissions ? (
+							<div className="flex items-center justify-center py-8">
+								<Icon icon="solar:loading-bold-duotone" className="h-8 w-8 animate-spin" />
+							</div>
+						) : (
+							<div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
+								{permissionCategories.map((category) => {
+									const categoryKey = category.name.toLowerCase();
+									return (
+										<div key={category.name} className="border rounded-lg p-4 bg-muted/30">
+											<div className="mb-3">
+												<Text className="font-semibold text-base">{category.label}</Text>
+												{category.description && (
+													<Text className="text-xs text-muted-foreground mt-1">{category.description}</Text>
+												)}
+											</div>
+											{category.subPages && category.subPages.length > 0 && (
+												<div className="mb-3 pl-2 border-l-2 border-primary/20">
+													<Text className="text-xs font-medium text-muted-foreground mb-2">Sub-pages:</Text>
+													<div className="flex flex-wrap gap-2 mb-3">
+														{category.subPages.map((subPage) => (
+															<Badge key={subPage.name} variant="outline" className="text-xs">
+																{subPage.label}
+															</Badge>
+														))}
+													</div>
+												</div>
+											)}
+											<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+												{category.permissions.map((permission) => {
+													const key = `${categoryKey}_${permission}`;
+													const currentValue = selectedUserPermissions[key] || 'inherit';
+													return (
+														<div key={permission} className="flex flex-col gap-1">
+															<Text className="text-sm font-medium capitalize mb-1">{permission}</Text>
+															<div className="flex gap-1">
+																<Button
+																	type="button"
+																	variant={currentValue === 'allow' ? 'default' : 'outline'}
+																	size="sm"
+																	className="flex-1 h-7 text-xs"
+																	onClick={() => toggleUserPermission(categoryKey, permission, 'allow')}
+																>
+																	Allow
+																</Button>
+																<Button
+																	type="button"
+																	variant={currentValue === 'deny' ? 'destructive' : 'outline'}
+																	size="sm"
+																	className="flex-1 h-7 text-xs"
+																	onClick={() => toggleUserPermission(categoryKey, permission, 'deny')}
+																>
+																	Deny
+																</Button>
+																<Button
+																	type="button"
+																	variant={currentValue === 'inherit' ? 'secondary' : 'outline'}
+																	size="sm"
+																	className="flex-1 h-7 text-xs"
+																	onClick={() => toggleUserPermission(categoryKey, permission, 'inherit')}
+																>
+																	Inherit
+																</Button>
+															</div>
+														</div>
+													);
+												})}
+											</div>
+										</div>
+									);
+								})}
+							</div>
+						)}
+						<div className="flex justify-end gap-2 pt-4 border-t">
+							<Button
+								variant="outline"
+								onClick={() => {
+									setShowUserPermissionsDialog(null);
+									setSelectedUserPermissions({});
+									setUserPermissions([]);
+								}}
+								disabled={isSubmitting}
+							>
+								Cancel
+							</Button>
+							<Button
+								onClick={handleSaveUserPermissions}
+								disabled={isSubmitting || isLoadingPermissions}
+							>
+								{isSubmitting ? (
+									<>
+										<Icon icon="solar:loading-bold-duotone" className="mr-2 h-4 w-4 animate-spin" />
+										Saving...
+									</>
+								) : (
+									<>
+										<Icon icon="solar:check-circle-bold-duotone" className="mr-2 h-4 w-4" />
+										Save Permissions
+									</>
+								)}
+							</Button>
+						</div>
+					</div>
 				</DialogContent>
 			</Dialog>
 		</div>

@@ -5,6 +5,7 @@ export interface Implementation {
   dbId?: number;
   projectId?: number;
   projectName?: string;
+  projectDepartment?: string;
   title: string;
   client: string;
   description?: string;
@@ -43,6 +44,9 @@ export interface ImplementationQueryParams {
   priority?: string;
   client?: string;
   projectId?: number;
+  department?: string;
+  departmentId?: number;
+  includeAll?: boolean;
   page?: number;
   limit?: number;
 }
@@ -83,11 +87,44 @@ const createImplementation = async (data: CreateImplementationRequest): Promise<
 
 const getImplementations = async (params?: ImplementationQueryParams): Promise<ImplementationListResponse> => {
   try {
+    console.log('Implementation service - calling API with params:', params);
     const response = await apiClientInstance.get<ImplementationListResponse>('/implementations', { params });
-    return response;
+    console.log('Implementation service - raw response:', response);
+    console.log('Implementation service - response type:', typeof response);
+    console.log('Implementation service - is array:', Array.isArray(response));
+    console.log('Implementation service - has success:', response && typeof response === 'object' && 'success' in response);
+    console.log('Implementation service - has data:', response && typeof response === 'object' && 'data' in response);
+    
+    // apiClientInstance.get returns response.data which is the backend response
+    // Backend returns: { success: true, data: [...], pagination: {...}, stats: {...} }
+    // The response should already be the backend response object
+    if (response && typeof response === 'object') {
+      if ('success' in response && 'data' in response) {
+        // Standard backend response format
+        console.log('Implementation service - returning standard format');
+        return response as ImplementationListResponse;
+      } else if (Array.isArray(response)) {
+        // Response is directly an array (unlikely but handle it)
+        console.log('Implementation service - response is array, wrapping');
+        return {
+          success: true,
+          data: response,
+          pagination: { page: 1, limit: response.length, total: response.length }
+        };
+      }
+    }
+    
+    console.log('Implementation service - returning response as-is');
+    return response as ImplementationListResponse;
   } catch (error: any) {
-    console.error('Error fetching implementations:', error);
-    throw new Error(error.response?.data?.message || 'Failed to fetch implementations. Please try again.');
+    console.error('Implementation service error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      response: error.response?.data,
+      status: error.response?.status,
+      code: error.code
+    });
+    throw new Error(error.response?.data?.message || error.message || 'Failed to fetch implementations. Please try again.');
   }
 };
 

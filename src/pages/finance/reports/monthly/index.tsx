@@ -3,8 +3,29 @@ import { Button } from "@/ui/button";
 import { Badge } from "@/ui/badge";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
+import financeReportsService from "@/api/services/financeReportsService";
+import { useState } from "react";
+import { toast } from "sonner";
 
 export default function MonthlyReportsPage() {
+	const [exporting, setExporting] = useState(false);
+
+	const handleGenerateMonthlyReport = async () => {
+		try {
+			setExporting(true);
+			await financeReportsService.exportFinancialReport({
+				periodType: "monthly",
+				format: "pdf",
+			});
+			toast.success("Monthly financial report generated successfully.");
+		} catch (error: any) {
+			console.error("Error exporting monthly report:", error);
+			toast.error(error?.message || "Failed to generate monthly report");
+		} finally {
+			setExporting(false);
+		}
+	};
+
 	return (
 		<div className="space-y-6">
 			{/* Header */}
@@ -15,9 +36,9 @@ export default function MonthlyReportsPage() {
 						Generate and view monthly financial reports
 					</Text>
 				</div>
-				<Button>
+				<Button onClick={handleGenerateMonthlyReport} disabled={exporting}>
 					<Icon icon="solar:document-add-bold-duotone" size={18} className="mr-2" />
-					Generate Report
+					{exporting ? "Generating..." : "Generate Report"}
 				</Button>
 			</div>
 

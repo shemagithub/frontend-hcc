@@ -4,7 +4,15 @@ import avatar3 from "@/assets/images/avatars/avatar-3.png";
 import avatar4 from "@/assets/images/avatars/avatar-4.png";
 import avatar5 from "@/assets/images/avatars/avatar-5.png";
 import { Chart, useChart } from "@/components/chart";
-import Icon from "@/components/icon/icon";
+import { Icon } from "@/components/icon";
+import {
+	CostDonutChart,
+	ComparisonBarChart,
+	UsageAreaChart,
+	HorizontalBarChart,
+	GaugeChart,
+	ProgressBarsChart,
+} from "@/components/dashboard-charts";
 import { Avatar, AvatarImage } from "@/ui/avatar";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
@@ -15,6 +23,9 @@ import { rgbAlpha } from "@/utils/theme";
 import { useStaffInfo } from "@/store/staffStore";
 import { useCurrencyFormat } from "@/hooks/use-currency-format";
 import BannerCard from "./banner-card";
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
+import teamActivityService, { type TeamActivity, type OnlineUser } from "@/api/services/teamActivityService";
 
 // KPI Data
 const kpiData = [
@@ -232,26 +243,52 @@ const notifications = [
 	},
 ];
 
-// Team Activity Data
-const teamActivity = [
-	{ user: "John Smith", action: "Updated project status", project: "Highway Construction", time: "10 min ago" },
-	{ user: "Sarah Wilson", action: "Added fuel log entry", project: "Bridge Renovation", time: "25 min ago" },
-	{ user: "Mike Johnson", action: "Completed task", project: "Road Maintenance", time: "1 hour ago" },
-	{ user: "David Brown", action: "Uploaded document", project: "Infrastructure Dev", time: "2 hours ago" },
-];
+// Helper function to format time ago
+const formatTimeAgo = (date: string | Date | null | undefined): string => {
+	if (!date) return "Unknown time";
+	
+	const now = new Date();
+	const past = new Date(date);
+	const diffMs = now.getTime() - past.getTime();
+	const diffMins = Math.floor(diffMs / 60000);
+	const diffHours = Math.floor(diffMs / 3600000);
+	const diffDays = Math.floor(diffMs / 86400000);
 
-const onlineUsers = [
-	{ name: "John Smith", avatar: avatar1, role: "Project Manager" },
-	{ name: "Sarah Wilson", avatar: avatar2, role: "Site Supervisor" },
-	{ name: "Mike Johnson", avatar: avatar3, role: "Driver" },
-	{ name: "David Brown", avatar: avatar4, role: "Engineer" },
-	{ name: "Lisa Davis", avatar: avatar5, role: "Accountant" },
-];
+	if (diffMins < 1) return "Just now";
+	if (diffMins < 60) return `${diffMins} ${diffMins === 1 ? "min" : "mins"} ago`;
+	if (diffHours < 24) return `${diffHours} ${diffHours === 1 ? "hour" : "hours"} ago`;
+	if (diffDays < 7) return `${diffDays} ${diffDays === 1 ? "day" : "days"} ago`;
+	
+	// For older dates, show the date
+	return past.toLocaleDateString();
+};
 
 export default function Dashboard() {
 	const staffInfo = useStaffInfo();
 	const userRole = staffInfo?.role || "User";
 	const { formatCurrency } = useCurrencyFormat();
+	const [teamActivities, setTeamActivities] = useState<TeamActivity[]>([]);
+	const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
+	const [isLoadingActivity, setIsLoadingActivity] = useState(true);
+
+	// Load team activity data
+	useEffect(() => {
+		loadTeamActivity();
+	}, []);
+
+	const loadTeamActivity = async () => {
+		try {
+			setIsLoadingActivity(true);
+			const data = await teamActivityService.getTeamActivity(20);
+			setTeamActivities(data.activities);
+			setOnlineUsers(data.onlineUsers);
+		} catch (error: any) {
+			console.error('Error loading team activity:', error);
+			toast.error(error.message || 'Failed to load team activity');
+		} finally {
+			setIsLoadingActivity(false);
+		}
+	};
 	
 	// Convert KPI data to use currency formatting
 	const kpiDataWithCurrency = kpiData.map(kpi => {
@@ -374,6 +411,99 @@ export default function Dashboard() {
 						</CardContent>
 					</Card>
 				))}
+			</div>
+
+			{/* Charts Section */}
+			<div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+				{/* Project Budget Breakdown */}
+				<CostDonutChart
+					title="Project Budget Breakdown"
+					total={24000000}
+					data={[
+						{
+							label: "Ongoing Projects",
+							value: 15000000,
+							color: "#3b82f6",
+						},
+						{
+							label: "Completed Projects",
+							value: 9000000,
+							color: "#10b981",
+						},
+					]}
+					currency="$"
+				/>
+
+				{/* Monthly Comparison */}
+				<ComparisonBarChart
+					title="Monthly Performance"
+					period1={{ label: "Last Month", value: 18000000 }}
+					period2={{ label: "This Month", value: 24000000 }}
+					currency="$"
+				/>
+
+				{/* Task Status Distribution */}
+				<HorizontalBarChart
+					title="Task Status"
+					data={[
+						{ label: "Completed", value: 89 },
+						{ label: "In Progress", value: 45 },
+						{ label: "Overdue", value: 22 },
+					]}
+					unit="tasks"
+					showTopNote={true}
+					topNoteText="Top 2 statuses make up {percentage}% of tasks"
+					color="#8b5cf6"
+				/>
+
+				{/* Project Progress Trend */}
+				<UsageAreaChart
+					title="Project Progress Trend"
+					historicalData={[
+						{ date: "Jan", value: 65 },
+						{ date: "Feb", value: 70 },
+						{ date: "Mar", value: 75 },
+						{ date: "Apr", value: 78 },
+					]}
+					predictedData={[
+						{ date: "May", value: 82 },
+						{ date: "Jun", value: 85 },
+					]}
+					historicalLabel="Actual"
+					predictedLabel="Forecast"
+					predictedValue={85}
+					unit="%"
+				/>
+
+				{/* Overall Progress */}
+				<GaugeChart
+					title="Overall Progress"
+					value={78}
+					maxValue={100}
+					unit="%"
+					color="#3b82f6"
+				/>
+
+				{/* Resource Utilization */}
+				<ProgressBarsChart
+					title="Resource Utilization"
+					sections={[
+						{
+							label: "Budget Utilization",
+							current: 18000000,
+							target: 24000000,
+							unit: "$",
+							showTarget: true,
+						},
+						{
+							label: "Team Utilization",
+							current: 85,
+							target: 100,
+							unit: "%",
+							showTarget: true,
+						},
+					]}
+				/>
 			</div>
 
 			{/* Main Content Grid */}
@@ -584,25 +714,42 @@ export default function Dashboard() {
 					<CardContent>
 						<div className="space-y-4">
 							<div className="flex items-center gap-2 mb-4">
+								{onlineUsers.length > 0 && (
 								<div className="flex -space-x-2">
-									{onlineUsers.map((user) => (
-										<Avatar key={user.name} className="w-8 h-8 border-2 border-background">
-											<AvatarImage src={user.avatar} />
+										{onlineUsers.slice(0, 5).map((user) => (
+											<Avatar key={user.id} className="w-8 h-8 border-2 border-background">
+												<AvatarImage src={user.avatar || avatar1} alt={user.name} />
 										</Avatar>
 									))}
 								</div>
+								)}
 								<Text variant="body2" className="text-muted-foreground">
 									{onlineUsers.length} team members online
 								</Text>
 							</div>
 							<div className="space-y-2">
-								{teamActivity.map((activity, index) => (
-									<div
-										key={`${activity.user}-${activity.action}-${activity.time}`}
+								{isLoadingActivity ? (
+									<div className="flex items-center justify-center py-4">
+										<Icon icon="solar:refresh-bold-duotone" className="h-5 w-5 animate-spin text-muted-foreground" />
+										<Text variant="body2" className="text-muted-foreground ml-2">Loading activity...</Text>
+									</div>
+								) : teamActivities.length === 0 ? (
+									<Text variant="body2" className="text-muted-foreground text-center py-4">
+										No recent activity
+									</Text>
+								) : (
+									teamActivities.slice(0, 5).map((activity) => {
+										// Find user avatar from online users or use default
+										const userAvatar = onlineUsers.find(u => u.id === activity.userId)?.avatar || 
+											activity.avatar || avatar1;
+										
+										return (
+											<div
+												key={activity.id}
 										className="flex items-center gap-3 text-sm"
 									>
 										<Avatar className="w-6 h-6">
-											<AvatarImage src={onlineUsers[index % onlineUsers.length].avatar} />
+													<AvatarImage src={userAvatar} alt={activity.user} />
 										</Avatar>
 										<div className="flex-1">
 											<Text className="font-medium">{activity.user}</Text>
@@ -611,10 +758,12 @@ export default function Dashboard() {
 											</Text>
 										</div>
 										<Text variant="body2" className="text-muted-foreground text-xs">
-											{activity.time}
+													{formatTimeAgo(activity.timestamp)}
 										</Text>
 									</div>
-								))}
+										);
+									})
+								)}
 							</div>
 						</div>
 					</CardContent>

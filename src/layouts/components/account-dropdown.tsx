@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Avatar, AvatarFallback, AvatarImage } from "@/ui/avatar";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
+import { useControlPanelPath, getControlPanelPath } from "@/hooks/use-control-panel-path";
 
 /**
  * Account Dropdown
@@ -17,6 +18,8 @@ export default function AccountDropdown() {
 	const signOut = useStaffSignOut();
 	const { backToLogin } = useLoginStateContext();
 	const { t } = useTranslation();
+	const basePath = useControlPanelPath();
+	
 	const logout = async () => {
 		try {
 			await signOut();
@@ -67,7 +70,7 @@ export default function AccountDropdown() {
 					</NavLink>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
-					<NavLink to="/management/user/profile">Profile</NavLink>
+					<NavLink to={getControlPanelPath("/profile", basePath)}>Profile</NavLink>
 				</DropdownMenuItem>
 				{/* Account link removed as requested */}
 				<DropdownMenuSeparator />

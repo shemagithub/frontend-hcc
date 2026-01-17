@@ -10,6 +10,7 @@ import { Progress } from "@/ui/progress";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import projectService, { type Project } from "@/api/services/projectService";
+import reportService from "@/api/services/reportService";
 import { useCurrencyFormat } from "@/hooks/use-currency-format";
 import { format } from "date-fns";
 
@@ -121,8 +122,26 @@ export default function ProjectProgressReports() {
 
 	const selectedProject = showDetailedReport ? projects.find((p) => p.id === showDetailedReport) : null;
 
-	const handleExport = () => {
-		toast.info("Export feature coming soon");
+	const handleExport = async (format: 'pdf' | 'excel' = 'excel') => {
+		try {
+			toast.info(`Generating ${format.toUpperCase()} report...`);
+			const blob = await reportService.exportProjectProgressReport(format);
+			
+			// Create download link
+			const url = window.URL.createObjectURL(blob);
+			const link = window.document.createElement('a');
+			link.href = url;
+			link.download = `project-progress-report-${new Date().toISOString().split('T')[0]}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+			window.document.body.appendChild(link);
+			link.click();
+			window.document.body.removeChild(link);
+			window.URL.revokeObjectURL(url);
+			
+			toast.success(`Report exported successfully as ${format.toUpperCase()}`);
+		} catch (error: any) {
+			console.error("Error exporting report:", error);
+			toast.error(error.message || "Failed to export report");
+		}
 	};
 
 	return (
@@ -140,9 +159,13 @@ export default function ProjectProgressReports() {
 						<Icon icon="solar:chart-square-bold-duotone" size={20} />
 						Gantt Chart
 					</Button>
-					<Button onClick={handleExport} className="flex items-center gap-2">
-						<Icon icon="solar:download-bold-duotone" size={20} />
-						Export Report
+					<Button onClick={() => handleExport('excel')} variant="outline" className="flex items-center gap-2">
+						<Icon icon="solar:file-excel-bold-duotone" size={20} />
+						Export Excel
+					</Button>
+					<Button onClick={() => handleExport('pdf')} className="flex items-center gap-2">
+						<Icon icon="solar:file-text-bold-duotone" size={20} />
+						Export PDF
 					</Button>
 				</div>
 			</div>
@@ -543,7 +566,8 @@ export default function ProjectProgressReports() {
 									<Button variant="outline" onClick={() => setShowDetailedReport(null)}>
 										Close
 									</Button>
-									<Button onClick={handleExport}>Export Report</Button>
+									<Button onClick={() => handleExport('excel')} variant="outline">Export Excel</Button>
+									<Button onClick={() => handleExport('pdf')}>Export PDF</Button>
 								</div>
 							</div>
 						</CardContent>

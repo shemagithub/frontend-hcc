@@ -4,32 +4,53 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
 import { useNavigate } from "react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { Input } from "@/ui/input";
-
-// Mock data
-const mockPayments = [
-	{ id: 1, project: "WASAC Water Supply", supplier: "Consultant ABC", amount: 125000, invoice: "INV-001", dueDate: "2024-02-25", status: "Approved", paymentDate: null },
-	{ id: 2, project: "RWB Infrastructure", supplier: "Transport Co", amount: 45000, invoice: "INV-002", dueDate: "2024-02-22", status: "Pending Approval", paymentDate: null },
-	{ id: 3, project: "REMA Impact Study", supplier: "Field Services Ltd", amount: 85000, invoice: "INV-003", dueDate: "2024-02-20", status: "Paid", paymentDate: "2024-02-19" },
-];
-
-const advancePayments = [
-	{ id: 1, project: "WASAC Water Supply", recipient: "Consultant ABC", amount: 50000, date: "2024-02-15", status: "Issued" },
-];
+import { toast } from "sonner";
+import financeProjectService, { type PaymentsData } from "@/api/services/financeProjectService";
 
 export default function PaymentsPage() {
 	const navigate = useNavigate();
 	const [searchTerm, setSearchTerm] = useState("");
 	const [activeTab, setActiveTab] = useState("all");
+	const [paymentsData, setPaymentsData] = useState<PaymentsData | null>(null);
+	const [loading, setLoading] = useState(true);
 
-	const filteredPayments = mockPayments.filter(p => {
-		const matchesSearch = p.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
+	useEffect(() => {
+		loadPayments();
+	}, [activeTab]);
+
+	const loadPayments = async () => {
+		try {
+			setLoading(true);
+			const status = activeTab === 'all' ? undefined : activeTab === 'pending' ? 'pending_approval' : activeTab;
+			const data = await financeProjectService.getPayments({ status });
+			setPaymentsData(data);
+		} catch (error: any) {
+			console.error('Error loading payments:', error);
+			toast.error(error.message || 'Failed to load payments');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	if (!paymentsData) {
+		return (
+			<div className="flex items-center justify-center h-64">
+				<Text>{loading ? 'Loading payments...' : 'No data available'}</Text>
+			</div>
+		);
+	}
+
+	const { payments, advancePayments, stats } = paymentsData;
+
+	const filteredPayments = payments.filter(p => {
+		const matchesSearch = !searchTerm || p.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
 			p.supplier.toLowerCase().includes(searchTerm.toLowerCase());
 		
-		if (activeTab === 'pending') return matchesSearch && p.status === "Pending Approval";
+		if (activeTab === 'pending') return matchesSearch && (p.status === "Pending Approval" || p.status === "approved");
 		if (activeTab === 'approved') return matchesSearch && p.status === "Approved";
 		if (activeTab === 'paid') return matchesSearch && p.status === "Paid";
 		return matchesSearch;
@@ -59,7 +80,7 @@ export default function PaymentsPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-orange-600">
-							{mockPayments.filter(p => p.status === "Pending Approval" || p.status === "Approved").length}
+							{stats.pending}
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Awaiting payment
@@ -74,7 +95,7 @@ export default function PaymentsPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-blue-600">
-							${(mockPayments.reduce((sum, p) => sum + p.amount, 0) / 1000).toFixed(0)}K
+							${(stats.totalAmount / 1000).toFixed(0)}K
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							All payments
@@ -89,7 +110,7 @@ export default function PaymentsPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-green-600">
-							{mockPayments.filter(p => p.status === "Paid").length}
+							{stats.paid}
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Completed
@@ -103,7 +124,7 @@ export default function PaymentsPage() {
 						<Icon icon="solar:card-send-bold-duotone" size={20} className="text-purple-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-purple-600">{advancePayments.length}</div>
+						<div className="text-2xl font-bold text-purple-600">{stats.advancePaymentsCount}</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Issued
 						</Text>
@@ -146,7 +167,20 @@ export default function PaymentsPage() {
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{filteredPayments.map((payment) => (
+									{loading ? (
+										<TableRow>
+											<TableCell colSpan={7} className="text-center py-8">
+												Loading payments...
+											</TableCell>
+										</TableRow>
+									) : filteredPayments.length === 0 ? (
+										<TableRow>
+											<TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+												No payments found
+											</TableCell>
+										</TableRow>
+									) : (
+										filteredPayments.map((payment) => (
 										<TableRow key={payment.id}>
 											<TableCell className="font-medium">{payment.project}</TableCell>
 											<TableCell>{payment.supplier}</TableCell>
@@ -160,7 +194,7 @@ export default function PaymentsPage() {
 											</TableCell>
 											<TableCell>{payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString() : "-"}</TableCell>
 										</TableRow>
-									))}
+									)))}
 								</TableBody>
 							</Table>
 						</TabsContent>
@@ -184,7 +218,20 @@ export default function PaymentsPage() {
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{advancePayments.map((payment) => (
+							{loading ? (
+								<TableRow>
+									<TableCell colSpan={5} className="text-center py-8">
+										Loading advance payments...
+									</TableCell>
+								</TableRow>
+							) : advancePayments.length === 0 ? (
+								<TableRow>
+									<TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+										No advance payments found
+									</TableCell>
+								</TableRow>
+							) : (
+								advancePayments.map((payment) => (
 								<TableRow key={payment.id}>
 									<TableCell className="font-medium">{payment.project}</TableCell>
 									<TableCell>{payment.recipient}</TableCell>
@@ -194,7 +241,7 @@ export default function PaymentsPage() {
 										<Badge variant="default">{payment.status}</Badge>
 									</TableCell>
 								</TableRow>
-							))}
+							)))}
 						</TableBody>
 					</Table>
 				</CardContent>

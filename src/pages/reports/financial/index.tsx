@@ -7,125 +7,221 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Text, Title } from "@/ui/typography";
 import { Progress } from "@/ui/progress";
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { toast } from "sonner";
+import expenseService, { type Expense } from "@/api/services/expenseService";
+import budgetService, { type Budget } from "@/api/services/budgetService";
+import invoiceService, { type Invoice } from "@/api/services/invoiceService";
+import reportService from "@/api/services/reportService";
+import { useCurrencyFormat } from "@/hooks/use-currency-format";
+import { format, startOfMonth, endOfMonth, subMonths, parseISO } from "date-fns";
 
-// Mock data for financial reports
-const financialData = [
-	{
-		id: "1",
-		period: "February 2024",
-		totalRevenue: 470000,
-		totalExpenses: 320000,
-		netProfit: 150000,
-		profitMargin: 31.9,
-		projects: {
-			active: 4,
-			completed: 1,
-			onHold: 0,
-		},
-		budget: {
-			allocated: 500000,
-			utilized: 320000,
-			remaining: 180000,
-		},
-		categories: {
-			labor: { budgeted: 200000, actual: 180000, variance: 20000 },
-			materials: { budgeted: 150000, actual: 120000, variance: 30000 },
-			equipment: { budgeted: 80000, actual: 70000, variance: 10000 },
-			transport: { budgeted: 50000, actual: 45000, variance: 5000 },
-			overhead: { budgeted: 20000, actual: 15000, variance: 5000 },
-		},
-		trends: {
-			revenue: 15.2,
-			expenses: 8.5,
-			profit: 28.7,
-		},
-	},
-	{
-		id: "2",
-		period: "January 2024",
-		totalRevenue: 380000,
-		totalExpenses: 280000,
-		netProfit: 100000,
-		profitMargin: 26.3,
-		projects: {
-			active: 3,
-			completed: 2,
-			onHold: 1,
-		},
-		budget: {
-			allocated: 450000,
-			utilized: 280000,
-			remaining: 170000,
-		},
-		categories: {
-			labor: { budgeted: 180000, actual: 160000, variance: 20000 },
-			materials: { budgeted: 120000, actual: 100000, variance: 20000 },
-			equipment: { budgeted: 70000, actual: 65000, variance: 5000 },
-			transport: { budgeted: 45000, actual: 40000, variance: 5000 },
-			overhead: { budgeted: 35000, actual: 15000, variance: 20000 },
-		},
-		trends: {
-			revenue: 12.5,
-			expenses: 5.2,
-			profit: 22.1,
-		},
-	},
-	{
-		id: "3",
-		period: "December 2023",
-		totalRevenue: 320000,
-		totalExpenses: 250000,
-		netProfit: 70000,
-		profitMargin: 21.9,
-		projects: {
-			active: 2,
-			completed: 3,
-			onHold: 0,
-		},
-		budget: {
-			allocated: 400000,
-			utilized: 250000,
-			remaining: 150000,
-		},
-		categories: {
-			labor: { budgeted: 160000, actual: 140000, variance: 20000 },
-			materials: { budgeted: 100000, actual: 80000, variance: 20000 },
-			equipment: { budgeted: 60000, actual: 55000, variance: 5000 },
-			transport: { budgeted: 40000, actual: 35000, variance: 5000 },
-			overhead: { budgeted: 40000, actual: 20000, variance: 20000 },
-		},
-		trends: {
-			revenue: 8.3,
-			expenses: 2.1,
-			profit: 18.7,
-		},
-	},
-];
+const timeRanges = ["This Month", "Last 3 Months", "Last 6 Months", "This Year", "All Time"];
 
-const timeRanges = ["This Month", "Last 3 Months", "Last 6 Months", "This Year", "Last Year", "Custom Range"];
-const projects = [
-	"All Projects",
-	"Highway Construction Phase 1",
-	"Bridge Renovation Project",
-	"Road Maintenance Program",
-	"New Infrastructure Development",
-];
-const categories = ["All Categories", "Labor", "Materials", "Equipment", "Transport", "Overhead"];
+interface FinancialPeriodData {
+	id: string;
+	period: string;
+	totalRevenue: number;
+	totalExpenses: number;
+	netProfit: number;
+	profitMargin: number;
+	budget: {
+		allocated: number;
+		utilized: number;
+		remaining: number;
+	};
+	categories: {
+		[key: string]: { budgeted: number; actual: number; variance: number };
+	};
+}
 
 export default function FinancialReports() {
+	const { formatCurrency } = useCurrencyFormat();
 	const [searchTerm, setSearchTerm] = useState("");
-	const [timeFilter, setTimeFilter] = useState("This Month");
-	const [projectFilter, setProjectFilter] = useState("All Projects");
-	const [categoryFilter, setCategoryFilter] = useState("All Categories");
+	const [timeFilter, setTimeFilter] = useState("Last 3 Months");
 	const [showDetailedReport, setShowDetailedReport] = useState<string | null>(null);
 	const [showTrendAnalysis, setShowTrendAnalysis] = useState(false);
+	const [isLoading, setIsLoading] = useState(true);
+	const [expenses, setExpenses] = useState<Expense[]>([]);
+	const [budgets, setBudgets] = useState<Budget[]>([]);
+	const [invoices, setInvoices] = useState<Invoice[]>([]);
+	const [financialData, setFinancialData] = useState<FinancialPeriodData[]>([]);
 
-	// Filter data based on search and filters
-	const filteredData = financialData.filter((record) => {
-		const matchesSearch = record.period.toLowerCase().includes(searchTerm.toLowerCase());
-		return matchesSearch;
-	});
+	useEffect(() => {
+		loadFinancialData();
+	}, [timeFilter]);
+
+	const getDateRange = () => {
+		const now = new Date();
+		const today = format(now, 'yyyy-MM-dd');
+		
+		switch (timeFilter) {
+			case "This Month":
+				return { startDate: format(startOfMonth(now), 'yyyy-MM-dd'), endDate: today };
+			case "Last 3 Months":
+				return { startDate: format(startOfMonth(subMonths(now, 2)), 'yyyy-MM-dd'), endDate: today };
+			case "Last 6 Months":
+				return { startDate: format(startOfMonth(subMonths(now, 5)), 'yyyy-MM-dd'), endDate: today };
+			case "This Year":
+				return { startDate: format(new Date(now.getFullYear(), 0, 1), 'yyyy-MM-dd'), endDate: today };
+			default:
+				return { startDate: undefined, endDate: undefined };
+		}
+	};
+
+	const loadFinancialData = async () => {
+		try {
+			setIsLoading(true);
+			const dateRange = getDateRange();
+			
+			// Load expenses
+			const expensesResponse = await expenseService.getExpenses({
+				...dateRange,
+				limit: 10000,
+			});
+			
+			// Load budgets
+			const budgetsResponse = await budgetService.getBudgets({
+				limit: 1000,
+			});
+			
+			// Load invoices
+			const invoicesResponse = await invoiceService.getInvoices({
+				...dateRange,
+				limit: 10000,
+			});
+
+			if (expensesResponse.success) {
+				setExpenses(expensesResponse.data || []);
+			}
+			
+			if (budgetsResponse.success) {
+				setBudgets(budgetsResponse.data || []);
+			}
+			
+			if (invoicesResponse.success) {
+				setInvoices(invoicesResponse.data || []);
+			}
+
+			// Aggregate data by month
+			aggregateFinancialData(
+				expensesResponse.data || [],
+				budgetsResponse.data || [],
+				invoicesResponse.data || []
+			);
+		} catch (error: any) {
+			console.error("Error loading financial data:", error);
+			toast.error(error.message || "Failed to load financial data");
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const aggregateFinancialData = (expenses: Expense[], budgets: Budget[], invoices: Invoice[]) => {
+		// Group by month
+		const monthlyData: { [key: string]: FinancialPeriodData } = {};
+
+		// Process expenses by month
+		expenses.forEach((expense) => {
+			if (!expense.expenseDate) return;
+			const monthKey = format(parseISO(expense.expenseDate), 'yyyy-MM');
+			if (!monthlyData[monthKey]) {
+				monthlyData[monthKey] = {
+					id: monthKey,
+					period: format(parseISO(expense.expenseDate), 'MMMM yyyy'),
+					totalRevenue: 0,
+					totalExpenses: 0,
+					netProfit: 0,
+					profitMargin: 0,
+					budget: { allocated: 0, utilized: 0, remaining: 0 },
+					categories: {},
+				};
+			}
+			monthlyData[monthKey].totalExpenses += expense.amount || 0;
+			
+			// Categorize expenses
+			const category = expense.category || 'Other';
+			if (!monthlyData[monthKey].categories[category]) {
+				monthlyData[monthKey].categories[category] = { budgeted: 0, actual: 0, variance: 0 };
+			}
+			monthlyData[monthKey].categories[category].actual += expense.amount || 0;
+		});
+
+		// Process invoices (revenue) by month
+		invoices.forEach((invoice) => {
+			if (!invoice.invoiceDate) return;
+			const monthKey = format(parseISO(invoice.invoiceDate), 'yyyy-MM');
+			if (!monthlyData[monthKey]) {
+				monthlyData[monthKey] = {
+					id: monthKey,
+					period: format(parseISO(invoice.invoiceDate), 'MMMM yyyy'),
+					totalRevenue: 0,
+					totalExpenses: 0,
+					netProfit: 0,
+					profitMargin: 0,
+					budget: { allocated: 0, utilized: 0, remaining: 0 },
+					categories: {},
+				};
+			}
+			// Only count paid invoices as revenue
+			if (invoice.status === 'paid') {
+				monthlyData[monthKey].totalRevenue += invoice.totalAmount || 0;
+			}
+		});
+
+		// Process budgets
+		budgets.forEach((budget) => {
+			// Find expenses for this project
+			const projectExpenses = expenses.filter(e => e.projectId === budget.projectId);
+			const monthKeys = Object.keys(monthlyData);
+			
+			monthKeys.forEach(monthKey => {
+				const monthExpenses = projectExpenses.filter(e => {
+					if (!e.expenseDate) return false;
+					return format(parseISO(e.expenseDate), 'yyyy-MM') === monthKey;
+				});
+				const utilized = monthExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
+				
+				monthlyData[monthKey].budget.allocated += budget.approvedBudget || 0;
+				monthlyData[monthKey].budget.utilized += utilized;
+				
+				// Update category budgets (estimate based on total budget)
+				Object.keys(monthlyData[monthKey].categories).forEach(cat => {
+					if (!monthlyData[monthKey].categories[cat].budgeted) {
+						monthlyData[monthKey].categories[cat].budgeted = (budget.approvedBudget || 0) * 0.2; // Estimate 20% per category
+					}
+				});
+			});
+		});
+
+		// Calculate net profit, profit margin, and variances
+		Object.keys(monthlyData).forEach(monthKey => {
+			const data = monthlyData[monthKey];
+			data.netProfit = data.totalRevenue - data.totalExpenses;
+			data.profitMargin = data.totalRevenue > 0 ? (data.netProfit / data.totalRevenue) * 100 : 0;
+			data.budget.remaining = data.budget.allocated - data.budget.utilized;
+			
+			// Calculate category variances
+			Object.keys(data.categories).forEach(cat => {
+				const catData = data.categories[cat];
+				catData.variance = catData.budgeted - catData.actual;
+			});
+		});
+
+		// Convert to array and sort by period (newest first)
+		const sortedData = Object.values(monthlyData).sort((a, b) => {
+			return new Date(b.id).getTime() - new Date(a.id).getTime();
+		});
+
+		setFinancialData(sortedData);
+	};
+
+	const filteredData = useMemo(() => {
+		return financialData.filter((record) => {
+			const matchesSearch = record.period.toLowerCase().includes(searchTerm.toLowerCase());
+			return matchesSearch;
+		});
+	}, [financialData, searchTerm]);
 
 	const getTrendColor = (trend: number) => {
 		if (trend > 20) return "text-green-600";
@@ -139,12 +235,26 @@ export default function FinancialReports() {
 		return "text-red-600";
 	};
 
-	const formatCurrency = (amount: number) => {
-		return new Intl.NumberFormat("en-US", {
-			style: "currency",
-			currency: "USD",
-			minimumFractionDigits: 0,
-		}).format(amount);
+	const handleExport = async (format: 'pdf' | 'excel' = 'excel') => {
+		try {
+			toast.info(`Generating ${format.toUpperCase()} report...`);
+			const blob = await reportService.exportFinancialReport(format);
+			
+			// Create download link
+			const url = window.URL.createObjectURL(blob);
+			const link = window.document.createElement('a');
+			link.href = url;
+			link.download = `financial-report-${new Date().toISOString().split('T')[0]}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+			window.document.body.appendChild(link);
+			link.click();
+			window.document.body.removeChild(link);
+			window.URL.revokeObjectURL(url);
+			
+			toast.success(`Report exported successfully as ${format.toUpperCase()}`);
+		} catch (error: any) {
+			console.error("Error exporting report:", error);
+			toast.error(error.message || "Failed to export report");
+		}
 	};
 
 	// Calculate totals
@@ -155,10 +265,13 @@ export default function FinancialReports() {
 		filteredData.length > 0
 			? (filteredData.reduce((sum, record) => sum + record.profitMargin, 0) / filteredData.length).toFixed(1)
 			: 0;
-	const totalProjects = filteredData.reduce(
-		(sum, record) => sum + record.projects.active + record.projects.completed,
-		0,
-	);
+	// Calculate total unique projects from expenses and invoices
+	const totalProjects = useMemo(() => {
+		const projectIds = new Set<number>();
+		expenses.forEach(e => { if (e.projectId) projectIds.add(e.projectId); });
+		invoices.forEach(i => { if (i.projectId) projectIds.add(i.projectId); });
+		return projectIds.size;
+	}, [expenses, invoices]);
 
 	return (
 		<div className="space-y-6">
@@ -175,9 +288,13 @@ export default function FinancialReports() {
 						<Icon icon="solar:chart-square-bold-duotone" size={20} />
 						Trend Analysis
 					</Button>
-					<Button className="flex items-center gap-2">
-						<Icon icon="solar:download-bold-duotone" size={20} />
-						Export Report
+					<Button onClick={() => handleExport('excel')} variant="outline" className="flex items-center gap-2">
+						<Icon icon="solar:file-excel-bold-duotone" size={20} />
+						Export Excel
+					</Button>
+					<Button onClick={() => handleExport('pdf')} className="flex items-center gap-2">
+						<Icon icon="solar:file-text-bold-duotone" size={20} />
+						Export PDF
 					</Button>
 				</div>
 			</div>
@@ -262,30 +379,6 @@ export default function FinancialReports() {
 								))}
 							</SelectContent>
 						</Select>
-						<Select value={projectFilter} onValueChange={setProjectFilter}>
-							<SelectTrigger className="w-full md:w-48">
-								<SelectValue placeholder="Project" />
-							</SelectTrigger>
-							<SelectContent>
-								{projects.map((project) => (
-									<SelectItem key={project} value={project}>
-										{project}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<Select value={categoryFilter} onValueChange={setCategoryFilter}>
-							<SelectTrigger className="w-full md:w-32">
-								<SelectValue placeholder="Category" />
-							</SelectTrigger>
-							<SelectContent>
-								{categories.map((category) => (
-									<SelectItem key={category} value={category}>
-										{category}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
 					</div>
 				</CardContent>
 			</Card>
@@ -336,15 +429,28 @@ export default function FinancialReports() {
 										</TableCell>
 										<TableCell>
 											<div className="space-y-1">
-												<Text className="text-sm font-medium">
-													{record.projects.active + record.projects.completed} total
+												<Text className="text-sm font-medium text-muted-foreground">
+													{(() => {
+														const monthProjectIds = new Set<number>();
+														expenses.forEach(e => {
+															if (e.projectId && e.expenseDate) {
+																const expenseMonth = format(parseISO(e.expenseDate), 'yyyy-MM');
+																if (expenseMonth === record.id) {
+																	monthProjectIds.add(e.projectId);
+																}
+															}
+														});
+														invoices.forEach(i => {
+															if (i.projectId && i.invoiceDate) {
+																const invoiceMonth = format(parseISO(i.invoiceDate), 'yyyy-MM');
+																if (invoiceMonth === record.id) {
+																	monthProjectIds.add(i.projectId);
+																}
+															}
+														});
+														return monthProjectIds.size;
+													})()} projects
 												</Text>
-												<div className="flex gap-1">
-													<Badge className="bg-blue-100 text-blue-800 text-xs">{record.projects.active} active</Badge>
-													<Badge className="bg-green-100 text-green-800 text-xs">
-														{record.projects.completed} done
-													</Badge>
-												</div>
 											</div>
 										</TableCell>
 										<TableCell>
@@ -357,13 +463,11 @@ export default function FinancialReports() {
 										</TableCell>
 										<TableCell>
 											<div className="space-y-1">
-												<Text className={`text-xs ${getTrendColor(record.trends.revenue)}`}>
-													Revenue: {record.trends.revenue > 0 ? "+" : ""}
-													{record.trends.revenue}%
+												<Text className="text-xs text-muted-foreground">
+													Profit Margin: {record.profitMargin.toFixed(1)}%
 												</Text>
-												<Text className={`text-xs ${getTrendColor(record.trends.profit)}`}>
-													Profit: {record.trends.profit > 0 ? "+" : ""}
-													{record.trends.profit}%
+												<Text className={`text-xs ${record.netProfit >= 0 ? "text-green-600" : "text-red-600"}`}>
+													Net: {formatCurrency(record.netProfit)}
 												</Text>
 											</div>
 										</TableCell>

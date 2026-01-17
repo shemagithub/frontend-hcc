@@ -79,6 +79,13 @@ export const frontendNavData: NavProps["data"] = [
 				title: "sys.nav.projects.implementation",
 				path: "/projects/implementation",
 				icon: <Icon icon="solar:settings-bold-duotone" size="24" />,
+				children: [
+					{
+						title: "sys.nav.projects.implementation_all",
+						path: "/projects/implementation",
+						icon: <Icon icon="solar:list-bold-duotone" size="20" />,
+					},
+				],
 			},
 			{
 				title: "sys.nav.projects.fund_requests",

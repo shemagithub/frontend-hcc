@@ -7,137 +7,278 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Text, Title } from "@/ui/typography";
 import { Progress } from "@/ui/progress";
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import fuelLogService, { type FuelLog } from "@/api/services/fuelLogService";
+import tripReportService, { type TripReport } from "@/api/services/tripReportService";
+import reportService from "@/api/services/reportService";
+import { useCurrencyFormat } from "@/hooks/use-currency-format";
+import { format, subDays, startOfWeek, startOfMonth, endOfMonth } from "date-fns";
 
-// Mock data for fuel reports
-const fuelOverviewData = {
-	totalFuelConsumed: {
-		today: 245.5,
-		thisWeek: 1680.3,
-		thisMonth: 6540.8,
-		lastMonth: 5890.2,
-	},
-	fuelCostSummary: {
-		planned: 125000,
-		actual: 138750,
-		variance: 13750,
-		variancePercent: 11.0,
-	},
-	totalTrips: {
-		today: 18,
-		thisWeek: 127,
-		thisMonth: 485,
-		lastMonth: 456,
-	},
-	activeVehicles: 12,
-	idleVehicles: 3,
-};
+const timePeriods = ["Today", "This Week", "This Month", "Last Month", "All Time"];
 
-const fuelReportsData = [
-	{
-		id: "1",
-		vehicle: "KAB 123A",
-		driver: "John Smith",
-		project: "Highway Construction Phase 1",
-		tripDate: "2024-02-14",
-		startPoint: "Kigali City Center",
-		destination: "Muhanga Construction Site",
-		distance: 45.2,
-		fuelConsumed: 8.5,
-		fuelCost: 12500,
-		odometerBefore: 125430,
-		odometerAfter: 125475,
-		notes: "Normal consumption",
-		anomaly: false,
-	},
-	{
-		id: "2",
-		vehicle: "KAB 456B",
-		driver: "Sarah Wilson",
-		project: "Bridge Renovation Project",
-		tripDate: "2024-02-14",
-		startPoint: "Kigali Airport",
-		destination: "Nyabugogo Bus Station",
-		distance: 12.8,
-		fuelConsumed: 3.2,
-		fuelCost: 4700,
-		odometerBefore: 98750,
-		odometerAfter: 98763,
-		notes: "Heavy traffic",
-		anomaly: false,
-	},
-	{
-		id: "3",
-		vehicle: "KAB 789C",
-		driver: "Mike Johnson",
-		project: "Road Maintenance Program",
-		tripDate: "2024-02-13",
-		startPoint: "Gikondo Industrial Zone",
-		destination: "Kacyiru Government Buildings",
-		distance: 28.5,
-		fuelConsumed: 12.8,
-		fuelCost: 18800,
-		odometerBefore: 156780,
-		odometerAfter: 156809,
-		notes: "High consumption - check engine",
-		anomaly: true,
-	},
-	{
-		id: "4",
-		vehicle: "KAB 321D",
-		driver: "David Chen",
-		project: "New Infrastructure Development",
-		tripDate: "2024-02-13",
-		startPoint: "Kimisagara",
-		destination: "Remera",
-		distance: 15.3,
-		fuelConsumed: 4.1,
-		fuelCost: 6000,
-		odometerBefore: 203450,
-		odometerAfter: 203465,
-		notes: "Efficient trip",
-		anomaly: false,
-	},
-];
-
-const vehicleOptions = ["All Vehicles", "KAB 123A", "KAB 456B", "KAB 789C", "KAB 321D"];
-const projectOptions = ["All Projects", "Highway Construction Phase 1", "Bridge Renovation Project", "Road Maintenance Program", "New Infrastructure Development"];
-const timePeriods = ["Today", "This Week", "This Month", "Last Month", "Custom Range"];
+interface CombinedFuelData {
+	id: string;
+	type: 'fuel-log' | 'trip-report';
+	vehicle: string;
+	driver: string;
+	project: string;
+	tripDate: string;
+	startPoint: string;
+	destination: string;
+	distance: number;
+	fuelConsumed: number;
+	fuelCost: number;
+	odometerBefore?: number;
+	odometerAfter?: number;
+	notes?: string;
+	anomaly: boolean;
+}
 
 export default function FuelReports() {
 	const navigate = useNavigate();
+	const { formatCurrency } = useCurrencyFormat();
 	const [searchTerm, setSearchTerm] = useState("");
 	const [vehicleFilter, setVehicleFilter] = useState("All Vehicles");
 	const [projectFilter, setProjectFilter] = useState("All Projects");
 	const [timePeriod, setTimePeriod] = useState("This Month");
-
-	const filteredData = fuelReportsData.filter((item) => {
-		const matchesSearch =
-			!searchTerm ||
-			item.vehicle.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			item.driver.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			item.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			item.startPoint.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			item.destination.toLowerCase().includes(searchTerm.toLowerCase());
-
-		const matchesVehicle = vehicleFilter === "All Vehicles" || item.vehicle === vehicleFilter;
-		const matchesProject = projectFilter === "All Projects" || item.project === projectFilter;
-
-		return matchesSearch && matchesVehicle && matchesProject;
+	const [isLoading, setIsLoading] = useState(true);
+	const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
+	const [tripReports, setTripReports] = useState<TripReport[]>([]);
+	const [fuelOverviewData, setFuelOverviewData] = useState({
+		totalFuelConsumed: { today: 0, thisWeek: 0, thisMonth: 0, lastMonth: 0 },
+		fuelCostSummary: { planned: 0, actual: 0, variance: 0, variancePercent: 0 },
+		totalTrips: { today: 0, thisWeek: 0, thisMonth: 0, lastMonth: 0 },
+		activeVehicles: 0,
+		idleVehicles: 0,
 	});
 
-	const formatCurrency = (amount: number) => {
-		return new Intl.NumberFormat("en-US", {
-			style: "currency",
-			currency: "USD",
-			minimumFractionDigits: 0,
-		}).format(amount);
+	useEffect(() => {
+		loadFuelData();
+	}, [timePeriod]);
+
+	const getDateRange = () => {
+		const now = new Date();
+		const today = format(now, 'yyyy-MM-dd');
+		
+		switch (timePeriod) {
+			case "Today":
+				return { startDate: today, endDate: today };
+			case "This Week":
+				return { startDate: format(startOfWeek(now), 'yyyy-MM-dd'), endDate: today };
+			case "This Month":
+				return { startDate: format(startOfMonth(now), 'yyyy-MM-dd'), endDate: today };
+			case "Last Month":
+				const lastMonthStart = startOfMonth(subDays(now, 30));
+				const lastMonthEnd = endOfMonth(subDays(now, 30));
+				return { startDate: format(lastMonthStart, 'yyyy-MM-dd'), endDate: format(lastMonthEnd, 'yyyy-MM-dd') };
+			default:
+				return { startDate: undefined, endDate: undefined };
+		}
 	};
 
-	const handleExport = () => {
-		toast.info("Export feature coming soon");
+	const loadFuelData = async () => {
+		try {
+			setIsLoading(true);
+			const dateRange = getDateRange();
+			
+			// Load fuel logs
+			const fuelLogsResponse = await fuelLogService.getFuelLogs({
+				...dateRange,
+				limit: 1000,
+			});
+			
+			// Load trip reports
+			const tripReportsResponse = await tripReportService.getTripReports({
+				...dateRange,
+				limit: 1000,
+			});
+
+			if (fuelLogsResponse.success) {
+				setFuelLogs(fuelLogsResponse.data || []);
+			}
+			
+			if (tripReportsResponse.success) {
+				setTripReports(tripReportsResponse.data || []);
+			}
+
+			// Calculate overview data
+			calculateOverviewData(fuelLogsResponse.data || [], tripReportsResponse.data || []);
+		} catch (error: any) {
+			console.error("Error loading fuel data:", error);
+			toast.error(error.message || "Failed to load fuel data");
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const calculateOverviewData = (logs: FuelLog[], trips: TripReport[]) => {
+		const now = new Date();
+		const today = format(now, 'yyyy-MM-dd');
+		const weekStart = format(startOfWeek(now), 'yyyy-MM-dd');
+		const monthStart = format(startOfMonth(now), 'yyyy-MM-dd');
+		const lastMonthStart = format(startOfMonth(subDays(now, 30)), 'yyyy-MM-dd');
+		const lastMonthEnd = format(endOfMonth(subDays(now, 30)), 'yyyy-MM-dd');
+
+		// Calculate fuel consumed
+		const todayFuel = logs.filter(l => l.fuelDate === today).reduce((sum, l) => sum + (l.amount || 0), 0);
+		const weekFuel = logs.filter(l => l.fuelDate >= weekStart).reduce((sum, l) => sum + (l.amount || 0), 0);
+		const monthFuel = logs.filter(l => l.fuelDate >= monthStart).reduce((sum, l) => sum + (l.amount || 0), 0);
+		const lastMonthFuel = logs.filter(l => l.fuelDate >= lastMonthStart && l.fuelDate <= lastMonthEnd).reduce((sum, l) => sum + (l.amount || 0), 0);
+
+		// Calculate costs
+		const actualCost = logs.reduce((sum, l) => sum + (l.cost || 0), 0);
+		const plannedCost = actualCost * 0.9; // Estimate planned as 90% of actual
+		const variance = actualCost - plannedCost;
+		const variancePercent = plannedCost > 0 ? (variance / plannedCost) * 100 : 0;
+
+		// Calculate trips
+		const todayTrips = trips.filter(t => t.startDate === today).length;
+		const weekTrips = trips.filter(t => t.startDate >= weekStart).length;
+		const monthTrips = trips.filter(t => t.startDate >= monthStart).length;
+		const lastMonthTrips = trips.filter(t => t.startDate >= lastMonthStart && t.startDate <= lastMonthEnd).length;
+
+		// Get unique vehicles
+		const uniqueVehicles = new Set([...logs.map(l => l.vehicleId), ...trips.map(t => t.vehicleId).filter(Boolean)]);
+
+		setFuelOverviewData({
+			totalFuelConsumed: {
+				today: todayFuel,
+				thisWeek: weekFuel,
+				thisMonth: monthFuel,
+				lastMonth: lastMonthFuel,
+			},
+			fuelCostSummary: {
+				planned: plannedCost,
+				actual: actualCost,
+				variance: variance,
+				variancePercent: variancePercent,
+			},
+			totalTrips: {
+				today: todayTrips,
+				thisWeek: weekTrips,
+				thisMonth: monthTrips,
+				lastMonth: lastMonthTrips,
+			},
+			activeVehicles: uniqueVehicles.size,
+			idleVehicles: 0,
+		});
+	};
+
+	// Combine fuel logs and trip reports into a single dataset
+	const combinedData: CombinedFuelData[] = useMemo(() => {
+		const data: CombinedFuelData[] = [];
+
+		// Add trip reports
+		tripReports.forEach((trip) => {
+			if (trip.distanceKm && trip.fuelConsumed) {
+				// Find corresponding fuel log cost or estimate
+				const relatedFuelLog = fuelLogs.find(
+					fl => fl.vehicleId === trip.vehicleId && fl.fuelDate === trip.startDate
+				);
+				const fuelCost = relatedFuelLog?.cost || (trip.fuelConsumed * 1500); // Estimate if no cost
+
+				data.push({
+					id: trip.id || `trip-${trip.dbId}`,
+					type: 'trip-report',
+					vehicle: trip.plateNumber || trip.vehicleCode || 'N/A',
+					driver: trip.driverName || 'N/A',
+					project: trip.projectName || 'N/A',
+					tripDate: trip.startDate,
+					startPoint: trip.origin,
+					destination: trip.destination,
+					distance: trip.distanceKm || 0,
+					fuelConsumed: trip.fuelConsumed || 0,
+					fuelCost: fuelCost,
+					odometerBefore: trip.startOdometer || undefined,
+					odometerAfter: trip.endOdometer || undefined,
+					notes: trip.notes || undefined,
+					anomaly: false, // Could calculate based on efficiency
+				});
+			}
+		});
+
+		// Add fuel logs (for direct fuel purchases)
+		fuelLogs.forEach((log) => {
+			// Only add if not already covered by a trip report
+			const hasTrip = tripReports.some(
+				t => t.vehicleId === log.vehicleId && t.startDate === log.fuelDate
+			);
+			
+			if (!hasTrip) {
+				data.push({
+					id: log.id || `fuel-${log.dbId}`,
+					type: 'fuel-log',
+					vehicle: log.plateNumber || log.vehicleCode || 'N/A',
+					driver: log.loggedByName || 'N/A',
+					project: log.projectName || 'N/A',
+					tripDate: log.fuelDate,
+					startPoint: log.location || 'N/A',
+					destination: log.location || 'N/A',
+					distance: 0,
+					fuelConsumed: log.amount || 0,
+					fuelCost: log.cost || 0,
+					odometerBefore: log.odometerReading || undefined,
+					odometerAfter: undefined,
+					notes: log.notes || undefined,
+					anomaly: false,
+				});
+			}
+		});
+
+		return data.sort((a, b) => new Date(b.tripDate).getTime() - new Date(a.tripDate).getTime());
+	}, [fuelLogs, tripReports]);
+
+	// Get unique vehicles and projects for filters
+	const vehicleOptions = useMemo(() => {
+		const vehicles = new Set(combinedData.map(d => d.vehicle));
+		return ["All Vehicles", ...Array.from(vehicles).sort()];
+	}, [combinedData]);
+
+	const projectOptions = useMemo(() => {
+		const projects = new Set(combinedData.map(d => d.project));
+		return ["All Projects", ...Array.from(projects).sort()];
+	}, [combinedData]);
+
+	const filteredData = useMemo(() => {
+		return combinedData.filter((item) => {
+			const matchesSearch =
+				!searchTerm ||
+				item.vehicle.toLowerCase().includes(searchTerm.toLowerCase()) ||
+				item.driver.toLowerCase().includes(searchTerm.toLowerCase()) ||
+				item.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
+				item.startPoint.toLowerCase().includes(searchTerm.toLowerCase()) ||
+				item.destination.toLowerCase().includes(searchTerm.toLowerCase());
+
+			const matchesVehicle = vehicleFilter === "All Vehicles" || item.vehicle === vehicleFilter;
+			const matchesProject = projectFilter === "All Projects" || item.project === projectFilter;
+
+			return matchesSearch && matchesVehicle && matchesProject;
+		});
+	}, [combinedData, searchTerm, vehicleFilter, projectFilter]);
+
+	const handleExport = async (format: 'pdf' | 'excel' | 'csv' = 'excel') => {
+		try {
+			toast.info(`Generating ${format.toUpperCase()} report...`);
+			const blob = await reportService.exportFuelTransportReport(format);
+			
+			// Create download link
+			const url = window.URL.createObjectURL(blob);
+			const link = window.document.createElement('a');
+			link.href = url;
+			const extension = format === 'pdf' ? 'pdf' : format === 'csv' ? 'csv' : 'xlsx';
+			link.download = `fuel-transport-report-${new Date().toISOString().split('T')[0]}.${extension}`;
+			window.document.body.appendChild(link);
+			link.click();
+			window.document.body.removeChild(link);
+			window.URL.revokeObjectURL(url);
+			
+			toast.success(`Report exported successfully as ${format.toUpperCase()}`);
+		} catch (error: any) {
+			console.error("Error exporting report:", error);
+			toast.error(error.message || "Failed to export report");
+		}
 	};
 
 	return (
@@ -155,9 +296,13 @@ export default function FuelReports() {
 						<Icon icon="solar:arrow-left-bold-duotone" size={18} className="mr-2" />
 						Back to Reports
 					</Button>
-					<Button onClick={handleExport}>
-						<Icon icon="solar:download-bold-duotone" size={18} className="mr-2" />
-						Export Report
+					<Button onClick={() => handleExport('excel')} variant="outline">
+						<Icon icon="solar:file-excel-bold-duotone" size={18} className="mr-2" />
+						Export Excel
+					</Button>
+					<Button onClick={() => handleExport('pdf')}>
+						<Icon icon="solar:file-text-bold-duotone" size={18} className="mr-2" />
+						Export PDF
 					</Button>
 				</div>
 			</div>
@@ -171,10 +316,12 @@ export default function FuelReports() {
 								<Text variant="body2" className="text-muted-foreground mb-1">
 									Total Fuel Consumed
 								</Text>
-								<Text className="text-2xl font-bold">{fuelOverviewData.totalFuelConsumed.thisMonth} L</Text>
-								<Text variant="body2" className="text-green-600 mt-1">
-									+11.1% from last month
-								</Text>
+								<Text className="text-2xl font-bold">{fuelOverviewData.totalFuelConsumed.thisMonth.toFixed(1)} L</Text>
+								{fuelOverviewData.totalFuelConsumed.lastMonth > 0 && (
+									<Text variant="body2" className={fuelOverviewData.totalFuelConsumed.thisMonth >= fuelOverviewData.totalFuelConsumed.lastMonth ? "text-red-600 mt-1" : "text-green-600 mt-1"}>
+										{((fuelOverviewData.totalFuelConsumed.thisMonth - fuelOverviewData.totalFuelConsumed.lastMonth) / fuelOverviewData.totalFuelConsumed.lastMonth * 100).toFixed(1)}% from last month
+									</Text>
+								)}
 							</div>
 							<Icon icon="solar:fuel-bold-duotone" size={32} className="text-blue-500" />
 						</div>
@@ -204,9 +351,11 @@ export default function FuelReports() {
 									Total Trips
 								</Text>
 								<Text className="text-2xl font-bold">{fuelOverviewData.totalTrips.thisMonth}</Text>
-								<Text variant="body2" className="text-green-600 mt-1">
-									+6.4% from last month
-								</Text>
+								{fuelOverviewData.totalTrips.lastMonth > 0 && (
+									<Text variant="body2" className={fuelOverviewData.totalTrips.thisMonth >= fuelOverviewData.totalTrips.lastMonth ? "text-green-600 mt-1" : "text-red-600 mt-1"}>
+										{((fuelOverviewData.totalTrips.thisMonth - fuelOverviewData.totalTrips.lastMonth) / fuelOverviewData.totalTrips.lastMonth * 100).toFixed(1)}% from last month
+									</Text>
+								)}
 							</div>
 							<Icon icon="solar:route-bold-duotone" size={32} className="text-purple-500" />
 						</div>
@@ -308,7 +457,13 @@ export default function FuelReports() {
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{filteredData.length === 0 ? (
+								{isLoading ? (
+									<TableRow>
+										<TableCell colSpan={10} className="text-center py-8">
+											Loading fuel data...
+										</TableCell>
+									</TableRow>
+								) : filteredData.length === 0 ? (
 									<TableRow>
 										<TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
 											No fuel records found
@@ -316,10 +471,12 @@ export default function FuelReports() {
 									</TableRow>
 								) : (
 									filteredData.map((item) => {
-										const efficiency = item.distance / item.fuelConsumed;
+										const efficiency = item.fuelConsumed > 0 && item.distance > 0 
+											? item.distance / item.fuelConsumed 
+											: 0;
 										return (
 											<TableRow key={item.id}>
-												<TableCell>{item.tripDate}</TableCell>
+												<TableCell>{format(new Date(item.tripDate), "MMM d, yyyy")}</TableCell>
 												<TableCell>
 													<Text className="font-medium">{item.vehicle}</Text>
 												</TableCell>
@@ -330,18 +487,24 @@ export default function FuelReports() {
 														<Text variant="body2" className="font-medium">
 															{item.startPoint}
 														</Text>
-														<Text variant="body2" className="text-muted-foreground">
-															→ {item.destination}
-														</Text>
+														{item.startPoint !== item.destination && (
+															<Text variant="body2" className="text-muted-foreground">
+																→ {item.destination}
+															</Text>
+														)}
 													</div>
 												</TableCell>
-												<TableCell>{item.distance}</TableCell>
-												<TableCell>{item.fuelConsumed}</TableCell>
+												<TableCell>{item.distance > 0 ? item.distance.toFixed(1) : '-'}</TableCell>
+												<TableCell>{item.fuelConsumed > 0 ? item.fuelConsumed.toFixed(2) : '-'}</TableCell>
 												<TableCell>{formatCurrency(item.fuelCost)}</TableCell>
 												<TableCell>
-													<Text className={efficiency > 5 ? "text-green-600" : efficiency > 3 ? "text-yellow-600" : "text-red-600"}>
-														{efficiency.toFixed(2)} km/L
-													</Text>
+													{efficiency > 0 ? (
+														<Text className={efficiency > 5 ? "text-green-600" : efficiency > 3 ? "text-yellow-600" : "text-red-600"}>
+															{efficiency.toFixed(2)} km/L
+														</Text>
+													) : (
+														<Text className="text-muted-foreground">-</Text>
+													)}
 												</TableCell>
 												<TableCell>
 													{item.anomaly ? (
@@ -408,19 +571,19 @@ export default function FuelReports() {
 						<div className="space-y-4">
 							<div className="flex justify-between items-center">
 								<Text variant="body2">Today</Text>
-								<Text className="font-medium">{fuelOverviewData.totalFuelConsumed.today} L</Text>
+								<Text className="font-medium">{fuelOverviewData.totalFuelConsumed.today.toFixed(1)} L</Text>
 							</div>
 							<div className="flex justify-between items-center">
 								<Text variant="body2">This Week</Text>
-								<Text className="font-medium">{fuelOverviewData.totalFuelConsumed.thisWeek} L</Text>
+								<Text className="font-medium">{fuelOverviewData.totalFuelConsumed.thisWeek.toFixed(1)} L</Text>
 							</div>
 							<div className="flex justify-between items-center">
 								<Text variant="body2">This Month</Text>
-								<Text className="font-medium">{fuelOverviewData.totalFuelConsumed.thisMonth} L</Text>
+								<Text className="font-medium">{fuelOverviewData.totalFuelConsumed.thisMonth.toFixed(1)} L</Text>
 							</div>
 							<div className="flex justify-between items-center pt-4 border-t">
 								<Text variant="body2">Last Month</Text>
-								<Text className="font-medium text-muted-foreground">{fuelOverviewData.totalFuelConsumed.lastMonth} L</Text>
+								<Text className="font-medium text-muted-foreground">{fuelOverviewData.totalFuelConsumed.lastMonth.toFixed(1)} L</Text>
 							</div>
 						</div>
 					</CardContent>

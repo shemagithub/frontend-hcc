@@ -4,26 +4,45 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
 import { useNavigate } from "react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Progress } from "@/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
-
-// Mock data
-const mockBudgets = [
-	{ id: 1, project: "WASAC Water Supply", approvedBudget: 5000000, revisedBudget: 5000000, actual: 4250000, variance: -750000, status: "On Track" },
-	{ id: 2, project: "RWB Infrastructure", approvedBudget: 3500000, revisedBudget: 3500000, actual: 2800000, variance: -700000, status: "On Track" },
-	{ id: 3, project: "REMA Impact Study", approvedBudget: 2500000, revisedBudget: 2800000, actual: 2200000, variance: -600000, status: "Warning" },
-];
-
-const budgetRequests = [
-	{ id: 1, project: "REMA Impact Study", requestType: "Budget Increase", amount: 300000, requestedBy: "Project Manager", date: "2024-02-18", status: "Approved", reason: "Additional ESIA requirements" },
-	{ id: 2, project: "WASAC Water Supply", requestType: "Budget Revision", amount: 0, requestedBy: "Department Director", date: "2024-02-20", status: "Pending", reason: "Scope adjustment" },
-];
+import { toast } from "sonner";
+import financeProjectService, { type BudgetsData } from "@/api/services/financeProjectService";
 
 export default function BudgetsPage() {
 	const navigate = useNavigate();
 	const [activeTab, setActiveTab] = useState("overview");
+	const [budgetsData, setBudgetsData] = useState<BudgetsData | null>(null);
+	const [loading, setLoading] = useState(true);
+
+	useEffect(() => {
+		loadBudgets();
+	}, []);
+
+	const loadBudgets = async () => {
+		try {
+			setLoading(true);
+			const data = await financeProjectService.getBudgets();
+			setBudgetsData(data);
+		} catch (error: any) {
+			console.error('Error loading budgets:', error);
+			toast.error(error.message || 'Failed to load budgets');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	if (!budgetsData) {
+		return (
+			<div className="flex items-center justify-center h-64">
+				<Text>{loading ? 'Loading budgets...' : 'No data available'}</Text>
+			</div>
+		);
+	}
+
+	const { budgets, budgetRequests } = budgetsData;
 
 	return (
 		<div className="space-y-6">
@@ -65,7 +84,25 @@ export default function BudgetsPage() {
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{mockBudgets.map((budget) => (
+									{loading && (
+										<TableRow>
+											<TableCell colSpan={6} className="text-center py-8">
+												Loading budgets...
+											</TableCell>
+										</TableRow>
+									)}
+
+									{!loading && budgets.length === 0 && (
+										<TableRow>
+											<TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+												No budgets found
+											</TableCell>
+										</TableRow>
+									)}
+
+									{!loading &&
+										budgets.length > 0 &&
+										budgets.map((budget) => (
 										<TableRow key={budget.id}>
 											<TableCell className="font-medium">{budget.project}</TableCell>
 											<TableCell>${(budget.approvedBudget / 1000).toFixed(0)}K</TableCell>
@@ -98,11 +135,31 @@ export default function BudgetsPage() {
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{budgetRequests.map((request) => (
+									{loading && (
+										<TableRow>
+											<TableCell colSpan={6} className="text-center py-8">
+												Loading requests...
+											</TableCell>
+										</TableRow>
+									)}
+
+									{!loading && budgetRequests.length === 0 && (
+										<TableRow>
+											<TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+												No budget requests found
+											</TableCell>
+										</TableRow>
+									)}
+
+									{!loading &&
+										budgetRequests.length > 0 &&
+										budgetRequests.map((request) => (
 										<TableRow key={request.id}>
 											<TableCell className="font-medium">{request.project}</TableCell>
 											<TableCell>{request.requestType}</TableCell>
-											<TableCell>{request.amount > 0 ? `$${(request.amount / 1000).toFixed(0)}K` : "N/A"}</TableCell>
+												<TableCell>
+													{request.amount > 0 ? `$${(request.amount / 1000).toFixed(0)}K` : "N/A"}
+												</TableCell>
 											<TableCell>{request.requestedBy}</TableCell>
 											<TableCell>{new Date(request.date).toLocaleDateString()}</TableCell>
 											<TableCell>

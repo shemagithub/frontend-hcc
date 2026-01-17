@@ -9,6 +9,7 @@ import { Text } from "@/ui/typography";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useBoolean } from "react-use";
 import { useFilteredNavData } from "../dashboard/nav";
+import { useControlPanelPath, getControlPanelPath } from "@/hooks/use-control-panel-path";
 
 interface SearchItem {
 	key: string;
@@ -87,12 +88,16 @@ const SearchBar = () => {
 		return () => document.removeEventListener("keydown", down);
 	}, [setOpen]);
 
+	const basePath = useControlPanelPath();
+	
 	const handleSelect = useCallback(
 		(path: string) => {
-			replace(path);
+			// Use control panel-aware path
+			const controlPanelPath = getControlPanelPath(path, basePath);
+			replace(controlPanelPath);
 			setOpen(false);
 		},
-		[replace, setOpen],
+		[replace, setOpen, basePath],
 	);
 
 	return (

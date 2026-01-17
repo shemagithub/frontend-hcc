@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { toast } from "sonner";
-import { roleService, Role } from "@/api/services/roleService";
+import roleService, { type Role } from "@/api/services/roleService";
 
 
 export default function RolesPage() {

@@ -10,6 +10,14 @@ import { useState, useEffect } from "react";
 import { Progress } from "@/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { ScrollArea } from "@/ui/scroll-area";
+import {
+	CostDonutChart,
+	ComparisonBarChart,
+	UsageAreaChart,
+	HorizontalBarChart,
+	GaugeChart,
+	ProgressBarsChart,
+} from "@/components/dashboard-charts";
 
 // Mock data
 const mockProjects = [
@@ -184,6 +192,90 @@ export default function ProjectManagerDashboard() {
 						</Text>
 					</CardContent>
 				</Card>
+			</div>
+
+			{/* Charts Section */}
+			<div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+				{/* Project Status Breakdown */}
+				<CostDonutChart
+					title="Project Status Breakdown"
+					total={totalProjects}
+					data={[
+						{
+							label: "On Track",
+							value: activeProjects,
+							color: "#10b981",
+						},
+						{
+							label: "Delayed",
+							value: delayedProjects,
+							color: "#ef4444",
+						},
+					]}
+					currency=""
+				/>
+
+				{/* Task Status Comparison */}
+				<ComparisonBarChart
+					title="Task Status"
+					period1={{ label: "Completed", value: mockTasks.filter(t => t.status !== "Overdue" && t.status !== "Pending").length }}
+					period2={{ label: "Overdue", value: overdueTasks }}
+					currency=""
+					showPercentage={false}
+				/>
+
+				{/* Project Phase Distribution */}
+				<HorizontalBarChart
+					title="Projects by Phase"
+					data={[
+						{ label: "Design", value: mockProjects.filter(p => p.phase === "Design").length },
+						{ label: "ESIA", value: mockProjects.filter(p => p.phase === "ESIA").length },
+						{ label: "Feasibility", value: mockProjects.filter(p => p.phase === "Feasibility").length },
+					]}
+					unit="projects"
+					showTopNote={true}
+					topNoteText="Top phases make up {percentage}% of projects"
+					color="#3b82f6"
+				/>
+
+				{/* Project Progress Trend */}
+				<UsageAreaChart
+					title="Project Progress Trend"
+					historicalData={[
+						{ date: "Week 1", value: 50 },
+						{ date: "Week 2", value: 55 },
+						{ date: "Week 3", value: 60 },
+						{ date: "Week 4", value: 63 },
+					]}
+					predictedData={[
+						{ date: "Week 5", value: 65 },
+					]}
+					historicalLabel="Actual"
+					predictedLabel="Forecast"
+					predictedValue={65}
+					unit="%"
+				/>
+
+				{/* Overall Completion */}
+				<GaugeChart
+					title="Overall Completion"
+					value={Math.round(mockProjects.reduce((sum, p) => sum + p.progress, 0) / mockProjects.length)}
+					maxValue={100}
+					unit="%"
+					color="#3b82f6"
+				/>
+
+				{/* Project Progress Overview */}
+				<ProgressBarsChart
+					title="Project Progress"
+					sections={mockProjects.map(project => ({
+						label: project.name,
+						current: project.progress,
+						target: 100,
+						unit: "%",
+						showTarget: true,
+					}))}
+				/>
 			</div>
 
 			{/* Main Content Grid */}

@@ -14,6 +14,11 @@ export const projectManagerRoutes: RouteObject[] = [
 		children: [
 			{ index: true, element: <Navigate to="/project-manager/dashboard" replace /> },
 			{ path: "dashboard", element: Component("/pages/project-manager/dashboard") },
+			// Opportunities
+			{ path: "opportunities", element: Component("/pages/projects/opportunities") },
+			{ path: "opportunities/create", element: Component("/pages/projects/opportunities/create") },
+			{ path: "opportunities/:id", element: Component("/pages/projects/opportunities/[id]/index") },
+			{ path: "opportunities/document-viewer/:id", element: Component("/pages/projects/opportunities/document-viewer") },
 			// Department Projects
 			{ path: "projects", element: Component("/pages/project-manager/projects") },
 			{ path: "projects/active", element: Component("/pages/project-manager/projects") },
@@ -84,6 +89,15 @@ export const projectManagerRoutes: RouteObject[] = [
 			{ path: "notifications", element: Component("/pages/project-manager/notifications") },
 			// Settings
 			{ path: "settings", element: Component("/pages/settings/system") },
+			// AI Super Agents
+			{ path: "ai-super-agents", element: Component("/pages/project-manager/ai-super-agents") },
+			{ path: "ai-super-agents/invoice-checker", element: Component("/pages/project-manager/ai-super-agents/invoice-checker") },
+			{ path: "ai-super-agents/proposal-builder", element: Component("/pages/project-manager/ai-super-agents/proposal-builder") },
+			{ path: "ai-super-agents/contract-analyzer", element: Component("/pages/project-manager/ai-super-agents/contract-analyzer") },
+			{ path: "ai-super-agents/project-health", element: Component("/pages/project-manager/ai-super-agents/project-health") },
+			{ path: "brain-ai-assistant", element: Component("/pages/project-manager/brain-ai-assistant") },
+			// Profile & Settings
+			{ path: "profile", element: Component("/pages/management/user/profile") },
 		],
 	},
 ];

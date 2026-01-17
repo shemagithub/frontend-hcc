@@ -11,9 +11,11 @@ import { Textarea } from "@/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { toast } from "sonner";
 import opportunityService, { type Opportunity as OpportunityType } from "@/api/services/opportunityService";
+import staffService, { type StaffUser } from "@/api/services/staffService";
 import { useCurrencyFormat } from "@/hooks/use-currency-format";
 import { ScrollArea } from "@/ui/scroll-area";
 import { useControlPanelContext, getCollaborationPath } from "@/hooks/use-control-panel-context";
+import { useStaffInfo } from "@/store/staffStore";
 
 type Opportunity = OpportunityType;
 
@@ -52,12 +54,41 @@ export default function OpportunityDetailsPage() {
 	const [isUpdating, setIsUpdating] = useState(false);
 	const [activeTab, setActiveTab] = useState<string>(searchParams.get("tab") || "view");
 	const [updateForm, setUpdateForm] = useState<Partial<Opportunity>>({});
+	const [staffMembers, setStaffMembers] = useState<StaffUser[]>([]);
+	const [isLoadingStaff, setIsLoadingStaff] = useState(false);
+	const [assignedToArray, setAssignedToArray] = useState<string[]>([]);
+	const staffInfo = useStaffInfo();
+	const currentUserEmail = staffInfo.email || "";
 
 	useEffect(() => {
 		if (id) {
 			fetchOpportunity();
 		}
+		loadStaffMembers();
 	}, [id]);
+
+	const loadStaffMembers = async () => {
+		try {
+			setIsLoadingStaff(true);
+			const response = await staffService.getStaffList({ limit: 100 });
+			
+			if (response && typeof response === 'object') {
+				if ('success' in response && (response as any).success) {
+					const backendResponse = response as any;
+					const staffData = backendResponse.data;
+					if (Array.isArray(staffData)) {
+						setStaffMembers(staffData);
+					}
+				} else if (Array.isArray(response)) {
+					setStaffMembers(response);
+				}
+			}
+		} catch (error: any) {
+			console.error('Error loading staff members:', error);
+		} finally {
+			setIsLoadingStaff(false);
+		}
+	};
 
 	useEffect(() => {
 		const tab = searchParams.get("tab") || "view";
@@ -77,6 +108,14 @@ export default function OpportunityDetailsPage() {
 			if (opportunityData && (opportunityData.id || opportunityData.opportunityId)) {
 				setOpportunity(opportunityData);
 				setUpdateForm(opportunityData);
+				
+				// Parse assignedTo string to array for multi-select
+				if (opportunityData.assignedTo) {
+					const assignedArray = opportunityData.assignedTo.split(',').map(email => email.trim()).filter(Boolean);
+					setAssignedToArray(assignedArray);
+				} else {
+					setAssignedToArray([]);
+				}
 			} else {
 				console.error("Invalid opportunity data:", response);
 				toast.error("Opportunity not found or invalid data format");
@@ -107,6 +146,13 @@ export default function OpportunityDetailsPage() {
 		try {
 			const idToUse = opportunity.dbId || opportunity.id || id;
 			const updateData: any = { ...updateForm };
+			
+			// Convert assignedTo array to comma-separated string
+			if (assignedToArray.length > 0) {
+				updateData.assignedTo = assignedToArray.join(",");
+			} else {
+				updateData.assignedTo = undefined;
+			}
 			
 			// Remove fields that shouldn't be updated
 			delete updateData.id;
@@ -541,7 +587,17 @@ export default function OpportunityDetailsPage() {
 										<div className="grid grid-cols-2 gap-4">
 											<div>
 												<Label className="text-sm font-medium">Assigned To</Label>
-												<p className="text-sm text-muted-foreground">{opportunity.assignedTo || "-"}</p>
+												{opportunity.assignedTo ? (
+													<div className="flex flex-wrap gap-2 mt-1">
+														{opportunity.assignedTo.split(',').map((email, idx) => (
+															<Badge key={idx} variant="outline" className="text-xs">
+																{email.trim()}
+															</Badge>
+														))}
+													</div>
+												) : (
+													<p className="text-sm text-muted-foreground">-</p>
+												)}
 											</div>
 											<div>
 												<Label className="text-sm font-medium">Year</Label>
@@ -888,14 +944,69 @@ export default function OpportunityDetailsPage() {
 													onChange={(e) => setUpdateForm({ ...updateForm, year: e.target.value })}
 												/>
 											</div>
-											<div className="space-y-2">
-												<Label htmlFor="update-assigned-to">Assigned To</Label>
-												<Input
-													id="update-assigned-to"
-													value={updateForm.assignedTo || ""}
-													onChange={(e) => setUpdateForm({ ...updateForm, assignedTo: e.target.value })}
-												/>
+										</div>
+										<div className="space-y-2">
+											<Label htmlFor="update-assigned-to">Assigned To</Label>
+											<div className="border rounded-md p-3 max-h-48 overflow-y-auto space-y-2">
+												{isLoadingStaff ? (
+													<p className="text-sm text-muted-foreground">Loading staff members...</p>
+												) : staffMembers.length === 0 ? (
+													<p className="text-sm text-muted-foreground">No staff members available</p>
+												) : (
+													staffMembers.map((staff) => {
+														const isSelected = assignedToArray.includes(staff.email);
+														const isCurrentUser = staff.email === currentUserEmail;
+														return (
+															<div
+																key={staff.id}
+																className={`flex items-center gap-3 p-2 rounded-md transition-colors ${
+																	isSelected
+																		? "bg-primary/10 border border-primary cursor-pointer"
+																		: "hover:bg-muted border border-transparent cursor-pointer"
+																}`}
+																onClick={() => {
+																	const currentAssigned = [...assignedToArray];
+																	if (isSelected) {
+																		const index = currentAssigned.indexOf(staff.email);
+																		if (index > -1) {
+																			currentAssigned.splice(index, 1);
+																		}
+																	} else {
+																		currentAssigned.push(staff.email);
+																	}
+																	setAssignedToArray(currentAssigned);
+																}}
+															>
+																<div
+																	className={`w-4 h-4 rounded border-2 flex items-center justify-center ${
+																		isSelected ? "border-primary bg-primary" : "border-muted-foreground"
+																	}`}
+																>
+																	{isSelected && (
+																		<Icon icon="solar:check-bold-duotone" className="h-3 w-3 text-primary-foreground" />
+																	)}
+																</div>
+																<div className="flex-1">
+																	<p className="text-sm font-medium">
+																		{staff.firstName} {staff.lastName}
+																		{isCurrentUser && (
+																			<span className="ml-2 text-xs text-muted-foreground">(You)</span>
+																		)}
+																	</p>
+																	{staff.position && (
+																		<p className="text-xs text-muted-foreground">{staff.position}</p>
+																	)}
+																</div>
+															</div>
+														);
+													})
+												)}
 											</div>
+											{assignedToArray.length > 0 && (
+												<p className="text-xs text-muted-foreground mt-2">
+													{assignedToArray.length} staff member{assignedToArray.length !== 1 ? "s" : ""} selected
+												</p>
+											)}
 										</div>
 										<div className="space-y-2">
 											<Label htmlFor="update-comment">Comment</Label>

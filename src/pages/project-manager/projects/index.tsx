@@ -42,18 +42,10 @@ export default function ProjectsPage() {
 		try {
 			setIsLoading(true);
 			
-			// Get logged-in user's full name
-			const managerName = staff?.firstName && staff?.lastName 
-				? `${staff.firstName} ${staff.lastName}`.trim()
-				: null;
-
-			if (!managerName) {
-				console.warn("Manager name not found in staff info");
-				setIsLoading(false);
-				return;
-			}
-
-			const params: any = { limit: 1000, manager: managerName };
+			// Filter by assigned_to (user email) and department
+			// The backend will automatically filter by user email from the authenticated user
+			// We just need to pass department filter if available
+			const params: any = { limit: 1000 };
 			if (hasDepartment && departmentId) {
 				params.departmentId = departmentId;
 			} else if (hasDepartment && departmentName) {

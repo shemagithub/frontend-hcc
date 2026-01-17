@@ -50,14 +50,19 @@ export default function ExpensesPage() {
 		try {
 			setIsLoading(true);
 			
-			// Build query params with department filtering
+			// Build query params with department & optional category filtering
 			const params: any = { limit: 1000 };
 			
-			// Add department filtering if user has a department assigned
 			if (hasDepartment && departmentId) {
 				params.departmentId = departmentId;
 			} else if (hasDepartment && departmentName) {
 				params.departmentName = departmentName;
+			}
+
+			const searchParams = new URLSearchParams(location.search);
+			const category = searchParams.get("category");
+			if (category) {
+				params.category = category;
 			}
 			
 			const response = await expenseService.getExpenses(params);
@@ -98,6 +103,22 @@ export default function ExpensesPage() {
 	const getStatusBadgeVariant = (status?: string) => {
 		if (!status) return "secondary";
 		return statusColors[status as keyof typeof statusColors] || "secondary";
+	};
+
+	const handleDelete = async (expense: Expense) => {
+		const id = expense.id ?? expense.dbId;
+		if (!id) return;
+		const confirmed = window.confirm("Are you sure you want to delete this expense?");
+		if (!confirmed) return;
+
+		try {
+			await expenseService.deleteExpense(id);
+			toast.success("Expense deleted successfully");
+			void loadExpenses();
+		} catch (error: any) {
+			console.error("Error deleting expense:", error);
+			toast.error(error.message || "Failed to delete expense");
+		}
 	};
 
 	return (
@@ -215,12 +236,15 @@ export default function ExpensesPage() {
 									<TableHead>Date</TableHead>
 									<TableHead>Status</TableHead>
 									<TableHead>Vendor</TableHead>
+									<TableHead className="w-0 text-right">Actions</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
 								{filteredExpenses.map((expense) => (
 									<TableRow key={expense.id || expense.dbId}>
-										<TableCell className="font-medium">{expense.id || `EXP-${expense.dbId}`}</TableCell>
+										<TableCell className="font-medium">
+											{expense.id || `EXP-${expense.dbId}`}
+										</TableCell>
 										<TableCell className="max-w-xs truncate" title={expense.description}>
 											{expense.description}
 										</TableCell>
@@ -238,10 +262,54 @@ export default function ExpensesPage() {
 										</TableCell>
 										<TableCell>
 											<Badge variant={getStatusBadgeVariant(expense.status)}>
-												{statusLabels[expense.status as keyof typeof statusLabels] || expense.status || "Unknown"}
+												{statusLabels[
+													expense.status as keyof typeof statusLabels
+												] ||
+													expense.status ||
+													"Unknown"}
 											</Badge>
 										</TableCell>
 										<TableCell>{expense.vendor || "-"}</TableCell>
+										<TableCell className="text-right">
+											<div className="flex justify-end gap-2">
+												<Button
+													variant="outline"
+													size="icon"
+													onClick={() =>
+														navigate(
+															`/finance/expenses/${
+																expense.id ?? expense.dbId
+															}`,
+														)
+													}
+												>
+													<Icon icon="solar:eye-bold-duotone" size={16} />
+												</Button>
+												<Button
+													variant="outline"
+													size="icon"
+													onClick={() =>
+														navigate(
+															`/finance/expenses/${
+																expense.id ?? expense.dbId
+															}`,
+														)
+													}
+												>
+													<Icon icon="solar:pen-bold-duotone" size={16} />
+												</Button>
+												<Button
+													variant="destructive"
+													size="icon"
+													onClick={() => handleDelete(expense)}
+												>
+													<Icon
+														icon="solar:trash-bin-minimalistic-bold-duotone"
+														size={16}
+													/>
+												</Button>
+											</div>
+										</TableCell>
 									</TableRow>
 								))}
 							</TableBody>

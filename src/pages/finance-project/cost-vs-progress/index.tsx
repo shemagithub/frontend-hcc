@@ -5,31 +5,31 @@ import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
 import { useNavigate } from "react-router";
 import { Progress } from "@/ui/progress";
-
-// Mock data
-const costVsProgress = [
-	{ project: "WASAC Water Supply", progress: 65, costPercent: 85, variance: 20, status: "Alert", phases: [
-		{ phase: "Feasibility", progress: 100, costPercent: 96, variance: -4 },
-		{ phase: "Design", progress: 65, costPercent: 85, variance: 20 },
-		{ phase: "ESIA", progress: 0, costPercent: 0, variance: 0 },
-		{ phase: "Supervision", progress: 0, costPercent: 0, variance: 0 },
-	]},
-	{ project: "RWB Infrastructure", progress: 45, costPercent: 80, variance: 35, status: "Warning", phases: [
-		{ phase: "Feasibility", progress: 100, costPercent: 95, variance: -5 },
-		{ phase: "Design", progress: 30, costPercent: 65, variance: 35 },
-		{ phase: "ESIA", progress: 45, costPercent: 80, variance: 35 },
-		{ phase: "Supervision", progress: 0, costPercent: 0, variance: 0 },
-	]},
-	{ project: "REMA Impact Study", progress: 80, costPercent: 88, variance: 8, status: "On Track", phases: [
-		{ phase: "Feasibility", progress: 100, costPercent: 98, variance: -2 },
-		{ phase: "Design", progress: 0, costPercent: 0, variance: 0 },
-		{ phase: "ESIA", progress: 0, costPercent: 0, variance: 0 },
-		{ phase: "Supervision", progress: 0, costPercent: 0, variance: 0 },
-	]},
-];
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
+import financeProjectService, { type CostVsProgressData } from "@/api/services/financeProjectService";
 
 export default function CostVsProgressPage() {
 	const navigate = useNavigate();
+	const [costVsProgress, setCostVsProgress] = useState<CostVsProgressData[]>([]);
+	const [loading, setLoading] = useState(true);
+
+	useEffect(() => {
+		loadCostVsProgress();
+	}, []);
+
+	const loadCostVsProgress = async () => {
+		try {
+			setLoading(true);
+			const data = await financeProjectService.getCostVsProgress();
+			setCostVsProgress(data);
+		} catch (error: any) {
+			console.error('Error loading cost vs progress:', error);
+			toast.error(error.message || 'Failed to load cost vs progress data');
+		} finally {
+			setLoading(false);
+		}
+	};
 
 	return (
 		<div className="space-y-6">
@@ -47,7 +47,16 @@ export default function CostVsProgressPage() {
 			</div>
 
 			<div className="space-y-6">
-				{costVsProgress.map((project, index) => (
+				{loading ? (
+					<div className="flex items-center justify-center h-64">
+						<Text>Loading cost vs progress data...</Text>
+					</div>
+				) : costVsProgress.length === 0 ? (
+					<div className="flex items-center justify-center h-64">
+						<Text className="text-muted-foreground">No data available</Text>
+					</div>
+				) : (
+					costVsProgress.map((project, index) => (
 					<Card key={index}>
 						<CardHeader>
 							<div className="flex items-center justify-between">
@@ -102,7 +111,8 @@ export default function CostVsProgressPage() {
 							</div>
 						</CardContent>
 					</Card>
-				))}
+					))
+				)}
 			</div>
 		</div>
 	);

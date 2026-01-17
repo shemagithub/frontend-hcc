@@ -485,6 +485,14 @@ export default function ImplementationProjectDetailPage() {
 												</div>
 												{isCompleted && <Badge variant="default">✓ Done</Badge>}
 												{isActive && <Badge variant="default">Active</Badge>}
+												<Button
+													variant="ghost"
+													size="sm"
+													onClick={() => navigate(`/department-director/implementation/${id}/timeline/${phase.value}`)}
+													className="ml-2"
+												>
+													<Icon icon="solar:eye-bold-duotone" size={18} className="text-primary" />
+												</Button>
 											</div>
 										</div>
 									);

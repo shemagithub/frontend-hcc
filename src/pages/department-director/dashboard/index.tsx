@@ -16,6 +16,14 @@ import projectService, { type Project } from "@/api/services/projectService";
 import staffService, { type StaffUser } from "@/api/services/staffService";
 import { toast } from "sonner";
 import { useCurrencyFormat } from "@/hooks/use-currency-format";
+import {
+	CostDonutChart,
+	ComparisonBarChart,
+	UsageAreaChart,
+	HorizontalBarChart,
+	GaugeChart,
+	ProgressBarsChart,
+} from "@/components/dashboard-charts";
 
 // Mock alerts - will be replaced with real notifications later
 const mockAlerts = [
@@ -244,6 +252,106 @@ export default function DepartmentDirectorDashboard() {
 						</Text>
 					</CardContent>
 				</Card>
+			</div>
+
+			{/* Charts Section */}
+			<div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+				{/* Budget Breakdown */}
+				<CostDonutChart
+					title="Budget Breakdown"
+					total={totalBudget}
+					data={[
+						{
+							label: "Used",
+							value: usedBudget,
+							color: "#ef4444",
+						},
+						{
+							label: "Remaining",
+							value: totalBudget - usedBudget,
+							color: "#10b981",
+						},
+					]}
+					currency={formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$'}
+				/>
+
+				{/* Project Status Comparison */}
+				<ComparisonBarChart
+					title="Project Status"
+					period1={{ label: "Active", value: activeProjects }}
+					period2={{ label: "Completed", value: completedProjects }}
+					currency=""
+					showPercentage={false}
+				/>
+
+				{/* Projects by Status */}
+				<HorizontalBarChart
+					title="Projects by Status"
+					data={[
+						{ label: "Ongoing", value: projects.filter(p => p.status === 'ongoing').length },
+						{ label: "Planning", value: projects.filter(p => p.status === 'planning').length },
+						{ label: "Completed", value: completedProjects },
+						{ label: "At Risk", value: atRiskProjects },
+					]}
+					unit="projects"
+					showTopNote={true}
+					topNoteText="Top statuses make up {percentage}% of projects"
+					color="#3b82f6"
+				/>
+
+				{/* Budget Utilization Trend */}
+				<UsageAreaChart
+					title="Budget Utilization Trend"
+					historicalData={[
+						{ date: "Q1", value: usedBudget * 0.25 },
+						{ date: "Q2", value: usedBudget * 0.50 },
+						{ date: "Q3", value: usedBudget * 0.75 },
+					]}
+					predictedData={[
+						{ date: "Q4", value: usedBudget },
+					]}
+					historicalLabel="Actual"
+					predictedLabel="Forecast"
+					predictedValue={usedBudget}
+					unit={formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$'}
+				/>
+
+				{/* Budget Usage Gauge */}
+				<GaugeChart
+					title="Budget Usage"
+					value={budgetUsagePercent}
+					maxValue={100}
+					unit="%"
+					color={budgetUsagePercent > 90 ? "#ef4444" : budgetUsagePercent > 75 ? "#f59e0b" : "#10b981"}
+				/>
+
+				{/* Department Progress */}
+				<ProgressBarsChart
+					title="Department Progress"
+					sections={[
+						{
+							label: "Budget Utilization",
+							current: usedBudget,
+							target: totalBudget,
+							unit: formatCurrency(0).replace(/[\d.,]/g, '').trim() || '$',
+							showTarget: true,
+						},
+						{
+							label: "Project Completion",
+							current: completedProjects,
+							target: totalProjects,
+							unit: "projects",
+							showTarget: true,
+						},
+						{
+							label: "Team Utilization",
+							current: activeStaff,
+							target: totalStaff,
+							unit: "staff",
+							showTarget: true,
+						},
+					]}
+				/>
 			</div>
 
 			{/* Main Content Grid */}

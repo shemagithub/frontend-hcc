@@ -17,6 +17,7 @@ export interface Project {
   priority: 'low' | 'medium' | 'high' | 'critical';
   description?: string;
   location?: string;
+  assignedTo?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -37,6 +38,7 @@ export interface CreateProjectRequest {
   priority?: 'low' | 'medium' | 'high' | 'critical';
   description?: string;
   location?: string;
+  assignedTo?: string;
 }
 
 export interface UpdateProjectRequest {
@@ -54,6 +56,7 @@ export interface UpdateProjectRequest {
   priority?: 'low' | 'medium' | 'high' | 'critical';
   description?: string;
   location?: string;
+  assignedTo?: string;
 }
 
 export interface ProjectQueryParams {

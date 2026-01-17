@@ -72,11 +72,171 @@ export function LoginForm({ className, ...props }: React.ComponentPropsWithoutRe
 				return;
 			}
 			
-		// Route based on user role (case-insensitive check)
+		// Route based on control panel assignment first, then user role (case-insensitive check)
+		// Support both camelCase and snake_case for controlPanel (check both property names)
+		const controlPanelRaw = (staffInfo as any).controlPanel || (staffInfo as any).control_panel || '';
+		const controlPanel = String(controlPanelRaw).toLowerCase().trim();
 		const userRole = staffInfo.role || '';
 		const roleLower = userRole.toLowerCase();
-		console.log('User role:', userRole, 'Normalized:', roleLower);
+		console.log('[LOGIN] User role:', userRole, 'Normalized:', roleLower, 'Control Panel (raw):', controlPanelRaw, 'Control Panel (normalized):', controlPanel);
+		console.log('[LOGIN] Full staffInfo:', JSON.stringify(staffInfo, null, 2));
 		
+		// Check control panel assignment first (highest priority)
+		// 1) Finance Department Control Panel
+		const isFinanceDepartment =
+			controlPanel === 'finance-department' ||
+			controlPanel === 'finance_department' ||
+			controlPanel.includes('finance department');
+
+		if (isFinanceDepartment) {
+			console.log('[LOGIN] ✅ Finance Department control panel detected! Redirecting to finance dashboard');
+			toast.success("Login successful! Redirecting to Finance Department Control Panel...", {
+				closeANDLError: true,
+			});
+			navigatge('/finance/dashboard', { replace: true });
+			return;
+		}
+
+		// 2) Finance Control Panel (non-project)
+		const isFinanceControlPanel =
+			controlPanel === 'finance' ||
+			controlPanel.includes('finance control');
+
+		if (isFinanceControlPanel) {
+			console.log('[LOGIN] ✅ Finance control panel detected! Redirecting to finance dashboard');
+			toast.success("Login successful! Redirecting to Finance Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/finance/dashboard', { replace: true });
+			return;
+		}
+
+		// 3) Finance Project Control Panel
+		const isFinanceProjectControl =
+			controlPanel === 'finance-project' ||
+			controlPanel === 'finance_project' ||
+			controlPanel.includes('finance project');
+
+		if (isFinanceProjectControl) {
+			console.log('[LOGIN] ✅ Finance Project control panel detected! Redirecting to finance-project dashboard');
+			toast.success("Login successful! Redirecting to Finance Project Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/finance-project/dashboard', { replace: true });
+			return;
+		}
+
+		// 4) Logistics Control Panel
+		const isLogisticControl =
+			controlPanel === 'logistic' ||
+			controlPanel === 'logistics' ||
+			controlPanel.includes('logistic');
+
+		if (isLogisticControl) {
+			console.log('[LOGIN] ✅ Logistics control panel detected! Redirecting to logistics dashboard');
+			toast.success("Login successful! Redirecting to Logistics Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/logistic/dashboard', { replace: true });
+			return;
+		}
+
+		// 5) Logistics Project Control Panel
+		const isLogisticProjectControl =
+			controlPanel === 'logistic-project' ||
+			controlPanel === 'logistic_project' ||
+			controlPanel.includes('logistic project');
+
+		if (isLogisticProjectControl) {
+			console.log('[LOGIN] ✅ Logistics Project control panel detected! Redirecting to logistic-project dashboard');
+			toast.success("Login successful! Redirecting to Logistics Project Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/logistic-project/dashboard', { replace: true });
+			return;
+		}
+
+		// 6) Department Director Control Panel
+		const isDepartmentDirectorControl =
+			controlPanel === 'department-director' ||
+			controlPanel === 'department_director' ||
+			controlPanel.includes('department director');
+
+		if (isDepartmentDirectorControl) {
+			console.log('[LOGIN] ✅ Department Director control panel detected! Redirecting to department director dashboard');
+			toast.success("Login successful! Redirecting to Department Director Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/department-director/dashboard', { replace: true });
+			return;
+		}
+
+		// 7) Project Manager Control Panel
+		const isProjectManagerControl =
+			controlPanel === 'project-manager' ||
+			controlPanel === 'project_manager' ||
+			controlPanel.includes('project manager');
+
+		if (isProjectManagerControl) {
+			console.log('[LOGIN] ✅ Project Manager control panel detected! Redirecting to project manager dashboard');
+			toast.success("Login successful! Redirecting to Project Manager Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/project-manager/dashboard', { replace: true });
+			return;
+		}
+
+		// 8) Team Skills Control Panel
+		// Support multiple variations: 'team-skills', 'team_skills', 'team skills', 'teamskills', 'team skills control panel'
+		const isTeamSkills = 
+			controlPanel === 'team-skills' || 
+			controlPanel === 'team_skills' || 
+			controlPanel === 'team skills' ||
+			controlPanel === 'teamskills' ||
+			controlPanel.includes('team skills') ||
+			controlPanel.includes('team-skills') ||
+			controlPanel.includes('team_skills');
+		
+		if (isTeamSkills) {
+			console.log('[LOGIN] ✅ Team Skills control panel detected! Redirecting to team-skills dashboard');
+			toast.success("Login successful! Redirecting to Team Skills Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/team-skills/dashboard', { replace: true });
+			return; // Important: return early to prevent further routing
+		}
+		
+		// 9) Employee control panel
+		const isEmployee = 
+			controlPanel === 'employee' || 
+			controlPanel === 'employees' ||
+			controlPanel.includes('employee');
+		
+		if (isEmployee) {
+			console.log('[LOGIN] ✅ Employee control panel detected! Redirecting to employee dashboard');
+			toast.success("Login successful! Redirecting to Employee Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/employee/dashboard', { replace: true });
+			return;
+		}
+		
+		// 10) Driver control panel
+		const isDriver = 
+			controlPanel === 'driver' || 
+			controlPanel === 'drivers' ||
+			controlPanel.includes('driver');
+		
+		if (isDriver) {
+			console.log('[LOGIN] ✅ Driver control panel detected! Redirecting to driver dashboard');
+			toast.success("Login successful! Redirecting to Driver Control Panel...", {
+				closeButton: true,
+			});
+			navigatge('/driver/dashboard', { replace: true });
+			return;
+		}
+		
+		// Only check roles if control panel is not set or doesn't match any specific control panel
 		if (roleLower === 'superadmin' || roleLower === 'super admin') {
 			console.log('Redirecting Superadmin user to superadmin dashboard');
 			toast.success("Login successful! Redirecting to SuperAdmin Dashboard...", {
@@ -113,12 +273,23 @@ export function LoginForm({ className, ...props }: React.ComponentPropsWithoutRe
 				closeButton: true,
 			});
 			navigatge('/department-director/dashboard', { replace: true });
-		} else if (roleLower === 'project manager') {
-			console.log('Redirecting Project Manager user to project manager dashboard');
-			toast.success("Login successful! Redirecting to Project Manager Dashboard...", {
-				closeButton: true,
-			});
-			navigatge('/project-manager/dashboard', { replace: true });
+		} else if (roleLower === 'project manager' || roleLower === 'projectmanager') {
+			// Only redirect to project manager if control panel is not set or is project-manager
+			// Control panel assignment takes precedence over role
+			if (!controlPanel || controlPanel === 'project-manager' || controlPanel === 'project_manager') {
+				console.log('Redirecting Project Manager user to project manager dashboard');
+				toast.success("Login successful! Redirecting to Project Manager Dashboard...", {
+					closeButton: true,
+				});
+				navigatge('/project-manager/dashboard', { replace: true });
+			} else {
+				// Control panel takes precedence - redirect based on control panel
+				console.log('[LOGIN] Control panel assignment takes precedence over role. Control Panel:', controlPanel, 'Role:', userRole);
+				toast.success("Login successful! Redirecting to dashboard...", {
+					closeButton: true,
+				});
+				navigatge('/dashboard', { replace: true });
+			}
 		} else {
 			console.log('Redirecting to regular dashboard');
 			toast.success("Login successful! Redirecting to dashboard...", {

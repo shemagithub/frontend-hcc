@@ -151,8 +151,24 @@ const getStaffStats = async () => {
 };
 
 const getStaffById = async (id: number) => {
-  const response = await apiClient.get(`/staff/${id}`);
-  return response.data;
+  try {
+    const response = await apiClient.get(`/staff/${id}`);
+    // Handle both response formats: { success: true, data: {...} } or direct data
+    if (response && typeof response === 'object' && 'data' in response) {
+      // If response has 'data' property, check if it's the backend response or Axios response
+      if (response.data && typeof response.data === 'object' && 'success' in response.data) {
+        return response.data; // Backend response: { success: true, data: {...} }
+      }
+      return response.data; // Axios response.data
+    }
+    return response; // Direct response
+  } catch (error: any) {
+    console.error('Error fetching staff by ID:', error);
+    if (error.response?.status === 404) {
+      throw new Error('Staff member not found');
+    }
+    throw new Error(error.response?.data?.message || 'Failed to fetch staff member');
+  }
 };
 
 const updateStaff = async (id: number, data: UpdateStaffRequest) => {

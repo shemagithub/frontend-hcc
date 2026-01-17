@@ -9,6 +9,14 @@ import { useState, useEffect } from "react";
 import { Progress } from "@/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { ScrollArea } from "@/ui/scroll-area";
+import {
+	CostDonutChart,
+	ComparisonBarChart,
+	UsageAreaChart,
+	HorizontalBarChart,
+	GaugeChart,
+	ProgressBarsChart,
+} from "@/components/dashboard-charts";
 
 // Mock data - Project implementation focused
 const mockAssignedProjects = [
@@ -150,6 +158,99 @@ export default function LogisticProjectDashboard() {
 						</Text>
 					</CardContent>
 				</Card>
+			</div>
+
+			{/* Charts Section */}
+			<div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+				{/* Project Status Breakdown */}
+				<CostDonutChart
+					title="Project Status"
+					total={totalProjects}
+					data={[
+						{
+							label: "On Track",
+							value: activeProjects,
+							color: "#10b981",
+						},
+						{
+							label: "At Risk",
+							value: totalProjects - activeProjects,
+							color: "#ef4444",
+						},
+					]}
+					currency=""
+				/>
+
+				{/* Trip Status Comparison */}
+				<ComparisonBarChart
+					title="Trip Status"
+					period1={{ label: "Completed", value: completedTrips }}
+					period2={{ label: "Ongoing", value: ongoingTrips }}
+					currency=""
+					showPercentage={false}
+				/>
+
+				{/* Projects by Phase */}
+				<HorizontalBarChart
+					title="Projects by Phase"
+					data={[
+						{ label: "Supervision", value: mockAssignedProjects.filter(p => p.phase === "Supervision").length },
+						{ label: "ESIA", value: mockAssignedProjects.filter(p => p.phase === "ESIA").length },
+						{ label: "Feasibility", value: mockAssignedProjects.filter(p => p.phase === "Feasibility").length },
+					]}
+					unit="projects"
+					showTopNote={true}
+					topNoteText="Top phases make up {percentage}% of projects"
+					color="#3b82f6"
+				/>
+
+				{/* Field Activities Trend */}
+				<UsageAreaChart
+					title="Field Activities Trend"
+					historicalData={[
+						{ date: "Week 1", value: 4 },
+						{ date: "Week 2", value: 5 },
+						{ date: "Week 3", value: 6 },
+						{ date: "Week 4", value: 5 },
+					]}
+					predictedData={[
+						{ date: "Week 5", value: 6 },
+					]}
+					historicalLabel="Actual"
+					predictedLabel="Forecast"
+					predictedValue={6}
+					unit="activities"
+				/>
+
+				{/* Project Completion Rate */}
+				<GaugeChart
+					title="Project Completion Rate"
+					value={(activeProjects / totalProjects) * 100}
+					maxValue={100}
+					unit="%"
+					color="#10b981"
+				/>
+
+				{/* Operational Progress */}
+				<ProgressBarsChart
+					title="Operational Progress"
+					sections={[
+						{
+							label: "Trips Completed",
+							current: completedTrips,
+							target: todayTrips,
+							unit: "trips",
+							showTarget: true,
+						},
+						{
+							label: "Field Activities",
+							current: mockAssignedProjects.reduce((sum, p) => sum + p.fieldActivities, 0),
+							target: 10,
+							unit: "activities",
+							showTarget: true,
+						},
+					]}
+				/>
 			</div>
 
 			<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

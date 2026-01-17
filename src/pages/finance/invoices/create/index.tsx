@@ -151,9 +151,14 @@ export default function CreateInvoicePage() {
 				...formData,
 				items: validItems,
 			};
-			await invoiceService.createInvoice(submitData);
+			const response = await invoiceService.createInvoice(submitData);
 			toast.success("Invoice created successfully");
-			navigate("/finance/invoices");
+			const created = response.data;
+			if (created?.id || created?.invoiceId) {
+				navigate(`/finance/invoices/${created.id ?? created.invoiceId}`);
+			} else {
+				navigate("/finance/invoices");
+			}
 		} catch (error: any) {
 			console.error("Error creating invoice:", error);
 			toast.error(error.message || "Failed to create invoice");

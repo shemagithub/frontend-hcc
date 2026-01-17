@@ -20,6 +20,9 @@ import taskService, { type Task } from "@/api/services/taskService";
 import deliverableService, { type Deliverable } from "@/api/services/deliverableService";
 import expenseService from "@/api/services/expenseService";
 import staffService from "@/api/services/staffService";
+import workReportService, { type WorkReport } from "@/api/services/workReportService";
+import projectReportService from "@/api/services/projectReportService";
+import fieldReportService from "@/api/services/fieldReportService";
 import { useCurrencyFormat } from "@/hooks/use-currency-format";
 import { useCurrentUserDepartment } from "@/hooks/use-current-user-department";
 import { useControlPanelContext, getCollaborationPath } from "@/hooks/use-control-panel-context";
@@ -48,9 +51,18 @@ export default function ImplementationProjectDetailPage() {
 	const [expenses, setExpenses] = useState<any[]>([]);
 	const [teamMembers, setTeamMembers] = useState<any[]>([]);
 	const [risks, setRisks] = useState<any[]>([]);
+	const [workReports, setWorkReports] = useState<WorkReport[]>([]);
+	const [fieldReports, setFieldReports] = useState<any[]>([]);
+	const [projectReports, setProjectReports] = useState<any>(null);
+	const [reportStats, setReportStats] = useState<any>(null);
 	const [isLoading, setIsLoading] = useState(true);
 	const [activeTab, setActiveTab] = useState("overview");
+	const [reportsTab, setReportsTab] = useState("work-reports");
 	const [selectedPhase, setSelectedPhase] = useState("all");
+	const [selectedReport, setSelectedReport] = useState<WorkReport | null>(null);
+	const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
+	const [reviewNotes, setReviewNotes] = useState("");
+	const [loadingReports, setLoadingReports] = useState(false);
 
 	useEffect(() => {
 		if (id) {
@@ -99,13 +111,13 @@ export default function ImplementationProjectDetailPage() {
 		try {
 			setIsLoading(true);
 			
-			// Get logged-in user's full name
-			const managerName = staff?.firstName && staff?.lastName 
-				? `${staff.firstName} ${staff.lastName}`.trim()
-				: null;
+			// Get logged-in user's email for permission check
+			const userEmail = staff?.email || null;
+			const userRole = staff?.role?.toLowerCase() || '';
+			const isSuperAdmin = userRole === 'superadmin' || userRole === 'finance';
 
-			if (!managerName) {
-				console.warn("Manager name not found in staff info");
+			if (!userEmail && !isSuperAdmin) {
+				console.warn("User email not found in staff info");
 				toast.error("Unable to verify project assignment");
 				setIsLoading(false);
 				return;
@@ -117,11 +129,18 @@ export default function ImplementationProjectDetailPage() {
 				if (projectResponse.success && projectResponse.data) {
 					const projectData = projectResponse.data;
 					
-					// Verify project is assigned to logged-in user
-					if (projectData.manager !== managerName) {
-						toast.error("You don't have access to this project");
-						navigate("/project-manager/implementation");
-						return;
+					// Verify project is assigned to logged-in user (check assignedTo field - comma-separated emails)
+					// SuperAdmin and Finance users have full access
+					if (!isSuperAdmin && userEmail) {
+						const assignedTo = projectData.assignedTo || '';
+						const assignedEmails = assignedTo.split(',').map((email: string) => email.trim()).filter(Boolean);
+						const isAssigned = assignedEmails.includes(userEmail);
+						
+						if (!isAssigned && projectData.manager !== `${staff?.firstName || ''} ${staff?.lastName || ''}`.trim()) {
+							toast.error("You don't have access to this project");
+							navigate("/project-manager/implementation");
+							return;
+						}
 					}
 					
 					setProject(projectData);
@@ -135,6 +154,9 @@ export default function ImplementationProjectDetailPage() {
 						loadExpenses(projectId),
 						loadTeamMembers(),
 						loadRisks(),
+						loadWorkReports(projectId),
+						loadFieldReports(projectId),
+						loadProjectReports(projectId),
 					]);
 				}
 			}
@@ -210,6 +232,88 @@ export default function ImplementationProjectDetailPage() {
 		} catch (error) {
 			console.error("Error loading risks:", error);
 		}
+	};
+
+	const loadWorkReports = async (projectId: any) => {
+		try {
+			const numProjectId = typeof projectId === 'string' ? parseInt(projectId) : projectId;
+			if (!numProjectId || isNaN(numProjectId)) return;
+			const response = await workReportService.getWorkReports({ projectId: numProjectId, limit: 1000 });
+			if (response.success && response.data) {
+				setWorkReports(Array.isArray(response.data) ? response.data : []);
+			}
+		} catch (error) {
+			console.error("Error loading work reports:", error);
+		}
+	};
+
+	const loadFieldReports = async (projectId: any) => {
+		try {
+			const numProjectId = typeof projectId === 'string' ? parseInt(projectId) : projectId;
+			if (!numProjectId || isNaN(numProjectId)) return;
+			const response = await fieldReportService.getFieldReports({ projectId: numProjectId, limit: 1000 });
+			if (response.success && response.data) {
+				setFieldReports(Array.isArray(response.data) ? response.data : []);
+			}
+		} catch (error) {
+			console.error("Error loading field reports:", error);
+			// Field reports might not exist, set empty array
+			setFieldReports([]);
+		}
+	};
+
+	const loadProjectReports = async (projectId: any) => {
+		try {
+			setLoadingReports(true);
+			const numProjectId = typeof projectId === 'string' ? parseInt(projectId) : projectId;
+			if (!numProjectId || isNaN(numProjectId)) return;
+			
+			// Load performance report for this specific project
+			const [performanceResponse, metricsResponse, statsResponse] = await Promise.all([
+				projectReportService.getPerformanceReport({ projectId: numProjectId }).catch(() => null),
+				projectReportService.getMetricsReport({ projectId: numProjectId }).catch(() => null),
+				projectReportService.getReportStats({ projectId: numProjectId }).catch(() => null)
+			]);
+
+			setProjectReports({
+				performance: performanceResponse,
+				metrics: metricsResponse,
+				stats: statsResponse
+			});
+		} catch (error) {
+			console.error("Error loading project reports:", error);
+		} finally {
+			setLoadingReports(false);
+		}
+	};
+
+	const handleReviewReport = async (report: WorkReport, status: 'reviewed' | 'approved') => {
+		try {
+			const reportId = report.dbId || parseInt(report.id || "0");
+			await workReportService.reviewWorkReport(reportId, status, reviewNotes);
+			toast.success(`Work report ${status} successfully`);
+			setReviewDialogOpen(false);
+			setReviewNotes("");
+			setSelectedReport(null);
+			if (project) {
+				const projectId = project.dbId || parseInt(project.id || "0");
+				await loadWorkReports(projectId);
+			}
+		} catch (error: any) {
+			console.error("Error reviewing work report:", error);
+			toast.error(error.message || "Failed to review work report");
+		}
+	};
+
+	const getTaskNamesFromReport = (report: WorkReport): string[] => {
+		const taskNames: string[] = [];
+		if (report.tasksCompleted && Array.isArray(report.tasksCompleted)) {
+			taskNames.push(...report.tasksCompleted);
+		}
+		if (report.tasksInProgress && Array.isArray(report.tasksInProgress)) {
+			taskNames.push(...report.tasksInProgress);
+		}
+		return taskNames;
 	};
 
 	const getCurrentPhase = () => {
@@ -968,24 +1072,620 @@ export default function ImplementationProjectDetailPage() {
 
 				{/* Reports Tab */}
 				<TabsContent value="reports" className="space-y-6">
+					{/* Report Type Tabs */}
+					<Tabs value={reportsTab} onValueChange={setReportsTab} className="w-full">
+						<TabsList className="grid w-full grid-cols-4">
+							<TabsTrigger value="work-reports">
+								Work Reports ({workReports.length})
+							</TabsTrigger>
+							<TabsTrigger value="deliverable-reports">
+								Deliverable Reports ({deliverables.filter(d => d.category === 'Report').length})
+							</TabsTrigger>
+							<TabsTrigger value="field-reports">
+								Field Reports ({fieldReports.length})
+							</TabsTrigger>
+							<TabsTrigger value="project-reports">
+								Project Performance
+							</TabsTrigger>
+						</TabsList>
+
+						{/* Work Reports Tab */}
+						<TabsContent value="work-reports" className="mt-4">
+							<Card>
+								<CardHeader>
+									<CardTitle>Employee Work Reports</CardTitle>
+									<CardDescription>
+										Review work reports submitted by employees assigned to this project ({project?.name || 'Project'})
+									</CardDescription>
+								</CardHeader>
+						<CardContent>
+							{workReports.length === 0 ? (
+								<div className="text-center py-12 text-muted-foreground">
+									<Icon icon="solar:document-text-bold-duotone" size={48} className="mx-auto mb-4 text-gray-400" />
+									<Text>No work reports found for this project.</Text>
+									<Text variant="body2" className="mt-2">
+										Employees can submit work reports from their control panel.
+									</Text>
+								</div>
+							) : (
+								<div className="space-y-4">
+									{workReports.map((report) => {
+										const taskNames = getTaskNamesFromReport(report);
+										const completedTasks = tasks.filter(t => 
+											taskNames.some(name => t.title?.toLowerCase().includes(name.toLowerCase()))
+										);
+										
+										return (
+											<div key={report.id || report.dbId} className="p-4 rounded-lg border">
+												<div className="flex items-start justify-between mb-4">
+													<div className="flex-1">
+														<div className="flex items-center gap-2 mb-2">
+															<Text className="font-semibold text-lg">{report.reportId || report.id}</Text>
+															<Badge variant={
+																report.status === "approved" ? "default" :
+																report.status === "reviewed" ? "secondary" :
+																report.status === "submitted" ? "outline" :
+																"secondary"
+															}>
+																{report.status?.replace(/\b\w/g, l => l.toUpperCase())}
+															</Badge>
+															<Badge variant="outline">{report.reportType?.replace(/\b\w/g, l => l.toUpperCase())}</Badge>
+														</div>
+														<div className="grid grid-cols-2 gap-4 mb-3">
+															<div>
+																<Text variant="body2" className="text-muted-foreground">Employee</Text>
+																<Text className="font-medium">
+																	{report.staffName || 'N/A'}
+																</Text>
+															</div>
+															<div>
+																<Text variant="body2" className="text-muted-foreground">Report Date</Text>
+																<Text className="font-medium">{formatDate(report.reportDate)}</Text>
+															</div>
+															{report.periodStart && report.periodEnd && (
+																<div>
+																	<Text variant="body2" className="text-muted-foreground">Period</Text>
+																	<Text className="font-medium">
+																		{formatDate(report.periodStart)} - {formatDate(report.periodEnd)}
+																	</Text>
+																</div>
+															)}
+															{report.reviewedByName && (
+																<div>
+																	<Text variant="body2" className="text-muted-foreground">Reviewed By</Text>
+																	<Text className="font-medium">{report.reviewedByName}</Text>
+																	{report.reviewDate && (
+																		<Text variant="body2" className="text-xs text-muted-foreground">
+																			on {formatDate(report.reviewDate)}
+																		</Text>
+																	)}
+																</div>
+															)}
+														</div>
+													</div>
+													{report.status === "submitted" && (
+														<div className="flex gap-2">
+															<Button
+																variant="outline"
+																size="sm"
+																onClick={() => {
+																	setSelectedReport(report);
+																	setReviewDialogOpen(true);
+																}}
+															>
+																<Icon icon="solar:eye-bold-duotone" size={16} className="mr-2" />
+																Review
+															</Button>
+														</div>
+													)}
+												</div>
+												
+												<div className="space-y-3">
+													<div>
+														<Text variant="body2" className="font-semibold mb-1">Progress Summary</Text>
+														<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+															{report.progressSummary}
+														</Text>
+													</div>
+													
+													{taskNames.length > 0 && (
+														<div>
+															<Text variant="body2" className="font-semibold mb-2">Tasks Mentioned</Text>
+															<div className="space-y-2">
+																{report.tasksCompleted && report.tasksCompleted.length > 0 && (
+																	<div>
+																		<Text variant="body2" className="text-green-600 font-medium mb-1">
+																			✓ Completed Tasks:
+																		</Text>
+																		<ul className="list-disc list-inside ml-2 space-y-1">
+																			{report.tasksCompleted.map((taskName, idx) => {
+																				const matchingTask = completedTasks.find(t => 
+																					t.title?.toLowerCase().includes(taskName.toLowerCase())
+																				);
+																				return (
+																					<li key={idx} className="text-sm text-muted-foreground">
+																						{taskName}
+																						{matchingTask && (
+																							<Badge variant="outline" className="ml-2 text-xs">
+																								Task: {matchingTask.title}
+																							</Badge>
+																						)}
+																					</li>
+																				);
+																			})}
+																		</ul>
+																	</div>
+																)}
+																{report.tasksInProgress && report.tasksInProgress.length > 0 && (
+																	<div>
+																		<Text variant="body2" className="text-blue-600 font-medium mb-1">
+																			⟳ In Progress Tasks:
+																		</Text>
+																		<ul className="list-disc list-inside ml-2 space-y-1">
+																			{report.tasksInProgress.map((taskName, idx) => {
+																				const matchingTask = tasks.find(t => 
+																					t.status === "in_progress" &&
+																					t.title?.toLowerCase().includes(taskName.toLowerCase())
+																				);
+																				return (
+																					<li key={idx} className="text-sm text-muted-foreground">
+																						{taskName}
+																						{matchingTask && (
+																							<Badge variant="outline" className="ml-2 text-xs">
+																								Task: {matchingTask.title}
+																							</Badge>
+																						)}
+																					</li>
+																				);
+																			})}
+																		</ul>
+																	</div>
+																)}
+															</div>
+														</div>
+													)}
+													
+													{report.challenges && (
+														<div>
+															<Text variant="body2" className="font-semibold mb-1">Challenges</Text>
+															<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																{report.challenges}
+															</Text>
+														</div>
+													)}
+													
+													{report.recommendations && (
+														<div>
+															<Text variant="body2" className="font-semibold mb-1">Recommendations</Text>
+															<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																{report.recommendations}
+															</Text>
+														</div>
+													)}
+													
+													{report.nextSteps && (
+														<div>
+															<Text variant="body2" className="font-semibold mb-1">Next Steps</Text>
+															<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																{report.nextSteps}
+															</Text>
+														</div>
+													)}
+													
+													{report.notes && (
+														<div className="p-3 rounded bg-yellow-50 border border-yellow-200">
+															<Text variant="body2" className="font-semibold mb-1">Review Notes</Text>
+															<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																{report.notes}
+															</Text>
+														</div>
+													)}
+												</div>
+											</div>
+										);
+									})}
+								</div>
+							)}
+						</CardContent>
+							</Card>
+						</TabsContent>
+
+						{/* Deliverable Reports Tab */}
+						<TabsContent value="deliverable-reports" className="mt-4">
+							<Card>
+								<CardHeader>
+									<CardTitle>Deliverable Reports</CardTitle>
+									<CardDescription>
+										View all deliverable reports submitted for this project ({project?.name || 'Project'})
+									</CardDescription>
+								</CardHeader>
+								<CardContent>
+									{deliverables.filter(d => d.category === 'Report').length === 0 ? (
+										<div className="text-center py-12 text-muted-foreground">
+											<Icon icon="solar:document-text-bold-duotone" size={48} className="mx-auto mb-4 text-gray-400" />
+											<Text>No deliverable reports found for this project.</Text>
+										</div>
+									) : (
+										<Table>
+											<TableHeader>
+												<TableRow>
+													<TableHead>Report Title</TableHead>
+													<TableHead>Type</TableHead>
+													<TableHead>Submitted By</TableHead>
+													<TableHead>Submission Date</TableHead>
+													<TableHead>Status</TableHead>
+													<TableHead>Actions</TableHead>
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{deliverables
+													.filter(d => d.category === 'Report')
+													.map((deliverable) => (
+														<TableRow key={deliverable.id || deliverable.dbId}>
+															<TableCell className="font-medium">{deliverable.title}</TableCell>
+															<TableCell>{deliverable.type}</TableCell>
+															<TableCell>{deliverable.submittedByName || 'N/A'}</TableCell>
+															<TableCell>{formatDate(deliverable.submissionDate)}</TableCell>
+															<TableCell>
+																<Badge variant={
+																	deliverable.status === "approved" ? "default" :
+																	deliverable.status === "rejected" ? "destructive" :
+																	"secondary"
+																}>
+																	{deliverable.status?.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+																</Badge>
+															</TableCell>
+															<TableCell>
+																<Button variant="outline" size="sm">
+																	<Icon icon="solar:eye-bold-duotone" size={14} className="mr-1" />
+																	View
+																</Button>
+															</TableCell>
+														</TableRow>
+													))}
+											</TableBody>
+										</Table>
+									)}
+								</CardContent>
+							</Card>
+						</TabsContent>
+
+						{/* Field Reports Tab */}
+						<TabsContent value="field-reports" className="mt-4">
+							<Card>
+								<CardHeader>
+									<CardTitle>Field Reports</CardTitle>
+									<CardDescription>
+										View field reports submitted for this project ({project?.name || 'Project'})
+									</CardDescription>
+								</CardHeader>
+								<CardContent>
+									{fieldReports.length === 0 ? (
+										<div className="text-center py-12 text-muted-foreground">
+											<Icon icon="solar:map-point-bold-duotone" size={48} className="mx-auto mb-4 text-gray-400" />
+											<Text>No field reports found for this project.</Text>
+											<Text variant="body2" className="mt-2">
+												Field reports can be submitted from the employee control panel.
+											</Text>
+										</div>
+									) : (
+										<div className="space-y-4">
+											{fieldReports.map((report: any) => (
+												<div key={report.id || report.dbId} className="p-4 rounded-lg border">
+													<div className="flex items-start justify-between mb-3">
+														<div className="flex-1">
+															<div className="flex items-center gap-2 mb-2">
+																<Text className="font-semibold text-lg">{report.reportId || report.id || 'Field Report'}</Text>
+																<Badge variant={
+																	report.status === "approved" ? "default" :
+																	report.status === "reviewed" ? "secondary" :
+																	report.status === "submitted" ? "outline" :
+																	"secondary"
+																}>
+																	{report.status?.replace(/\b\w/g, l => l.toUpperCase())}
+																</Badge>
+															</div>
+															<div className="grid grid-cols-2 gap-4 mb-3">
+																<div>
+																	<Text variant="body2" className="text-muted-foreground">Submitted By</Text>
+																	<Text className="font-medium">{report.staffName || report.submittedByName || 'N/A'}</Text>
+																</div>
+																<div>
+																	<Text variant="body2" className="text-muted-foreground">Report Date</Text>
+																	<Text className="font-medium">{formatDate(report.reportDate)}</Text>
+																	{report.reportTime && (
+																		<Text variant="body2" className="text-xs text-muted-foreground">
+																			{report.reportTime}
+																		</Text>
+																	)}
+																</div>
+																<div>
+																	<Text variant="body2" className="text-muted-foreground">Site Location</Text>
+																	<Text className="font-medium">{report.siteLocation || 'N/A'}</Text>
+																</div>
+																{report.reviewedByName && (
+																	<div>
+																		<Text variant="body2" className="text-muted-foreground">Reviewed By</Text>
+																		<Text className="font-medium">{report.reviewedByName}</Text>
+																		{report.reviewDate && (
+																			<Text variant="body2" className="text-xs text-muted-foreground">
+																				on {formatDate(report.reviewDate)}
+																			</Text>
+																		)}
+																	</div>
+																)}
+															</div>
+														</div>
+													</div>
+													<div className="space-y-3">
+														{report.workPerformed && (
+															<div>
+																<Text variant="body2" className="font-semibold mb-1">Work Performed</Text>
+																<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																	{report.workPerformed}
+																</Text>
+															</div>
+														)}
+														{report.observations && (
+															<div>
+																<Text variant="body2" className="font-semibold mb-1">Observations</Text>
+																<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																	{report.observations}
+																</Text>
+															</div>
+														)}
+														{report.issuesEncountered && (
+															<div>
+																<Text variant="body2" className="font-semibold mb-1 text-red-600">Issues Encountered</Text>
+																<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																	{report.issuesEncountered}
+																</Text>
+															</div>
+														)}
+														{report.recommendations && (
+															<div>
+																<Text variant="body2" className="font-semibold mb-1">Recommendations</Text>
+																<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																	{report.recommendations}
+																</Text>
+															</div>
+														)}
+														{(report.weatherConditions || report.siteConditions) && (
+															<div className="grid grid-cols-2 gap-4">
+																{report.weatherConditions && (
+																	<div>
+																		<Text variant="body2" className="font-semibold mb-1">Weather Conditions</Text>
+																		<Text variant="body2" className="text-muted-foreground">
+																			{report.weatherConditions}
+																		</Text>
+																	</div>
+																)}
+																{report.siteConditions && (
+																	<div>
+																		<Text variant="body2" className="font-semibold mb-1">Site Conditions</Text>
+																		<Text variant="body2" className="text-muted-foreground">
+																			{report.siteConditions}
+																		</Text>
+																	</div>
+																)}
+															</div>
+														)}
+														{report.notes && (
+															<div className="p-3 rounded bg-yellow-50 border border-yellow-200">
+																<Text variant="body2" className="font-semibold mb-1">Review Notes</Text>
+																<Text variant="body2" className="text-muted-foreground whitespace-pre-wrap">
+																	{report.notes}
+																</Text>
+															</div>
+														)}
+													</div>
+												</div>
+											))}
+										</div>
+									)}
+								</CardContent>
+							</Card>
+						</TabsContent>
+
+						{/* Project Performance Reports Tab */}
+						<TabsContent value="project-reports" className="mt-4">
+							<Card>
+								<CardHeader>
+									<CardTitle>Project Performance Reports</CardTitle>
+									<CardDescription>
+										Comprehensive performance analysis and metrics for this project ({project?.name || 'Project'})
+									</CardDescription>
+								</CardHeader>
+								<CardContent>
+									{loadingReports ? (
+										<div className="text-center py-12">
+											<Icon icon="solar:loading-circle-bold-duotone" size={32} className="animate-spin text-primary mx-auto mb-2" />
+											<Text>Loading project reports...</Text>
+										</div>
+									) : projectReports ? (
+										<div className="space-y-6">
+											{/* Performance Metrics */}
+											{projectReports.performance && (
+												<div>
+													<Text className="text-lg font-semibold mb-4">Performance Overview</Text>
+													<div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+														<Card>
+															<CardHeader className="pb-2">
+																<CardTitle className="text-sm">On-Time Delivery</CardTitle>
+															</CardHeader>
+															<CardContent>
+																<div className="text-2xl font-bold">{projectReports.performance.onTimeDelivery || 0}%</div>
+															</CardContent>
+														</Card>
+														<Card>
+															<CardHeader className="pb-2">
+																<CardTitle className="text-sm">Quality Score</CardTitle>
+															</CardHeader>
+															<CardContent>
+																<div className="text-2xl font-bold">{projectReports.performance.qualityScore || 0}%</div>
+															</CardContent>
+														</Card>
+														<Card>
+															<CardHeader className="pb-2">
+																<CardTitle className="text-sm">Budget Efficiency</CardTitle>
+															</CardHeader>
+															<CardContent>
+																<div className="text-2xl font-bold">{projectReports.performance.budgetEfficiency || 0}%</div>
+															</CardContent>
+														</Card>
+														<Card>
+															<CardHeader className="pb-2">
+																<CardTitle className="text-sm">Average Completion</CardTitle>
+															</CardHeader>
+															<CardContent>
+																<div className="text-2xl font-bold">{projectReports.performance.averageCompletion || 0}%</div>
+															</CardContent>
+														</Card>
+													</div>
+													{projectReports.performance.metrics && (
+														<div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+															<div className="p-4 rounded-lg bg-blue-50">
+																<Text variant="body2" className="text-muted-foreground">Tasks</Text>
+																<Text className="text-xl font-bold">
+																	{projectReports.performance.metrics.completedTasks || 0} / {projectReports.performance.metrics.totalTasks || 0}
+																</Text>
+															</div>
+															<div className="p-4 rounded-lg bg-green-50">
+																<Text variant="body2" className="text-muted-foreground">Deliverables</Text>
+																<Text className="text-xl font-bold">
+																	{projectReports.performance.metrics.approvedDeliverables || 0} / {projectReports.performance.metrics.totalDeliverables || 0}
+																</Text>
+															</div>
+															<div className="p-4 rounded-lg bg-purple-50">
+																<Text variant="body2" className="text-muted-foreground">Budget</Text>
+																<Text className="text-xl font-bold">
+																	{formatCurrency(projectReports.performance.metrics.totalSpent || 0)} / {formatCurrency(projectReports.performance.metrics.totalBudget || 0)}
+																</Text>
+															</div>
+														</div>
+													)}
+												</div>
+											)}
+
+											{/* Metrics Report */}
+											{projectReports.metrics && projectReports.metrics.metrics && (
+												<div>
+													<Text className="text-lg font-semibold mb-4">Time, Cost & Quality Metrics</Text>
+													<Table>
+														<TableHeader>
+															<TableRow>
+																<TableHead>Metric</TableHead>
+																<TableHead>Target</TableHead>
+																<TableHead>Actual</TableHead>
+																<TableHead>Variance</TableHead>
+																<TableHead>Status</TableHead>
+															</TableRow>
+														</TableHeader>
+														<TableBody>
+															{projectReports.metrics.metrics.map((metric: any, idx: number) => (
+																<TableRow key={idx}>
+																	<TableCell className="font-medium">{metric.metric}</TableCell>
+																	<TableCell>{metric.target}</TableCell>
+																	<TableCell>{metric.actual}</TableCell>
+																	<TableCell>{metric.variance}</TableCell>
+																	<TableCell>
+																		<Badge variant={
+																			metric.status === 'On Target' ? 'default' :
+																			metric.status === 'Above Target' ? 'default' :
+																			metric.status === 'Below Target' ? 'secondary' :
+																			'destructive'
+																		}>
+																			{metric.status}
+																		</Badge>
+																	</TableCell>
+																</TableRow>
+															))}
+														</TableBody>
+													</Table>
+												</div>
+											)}
+										</div>
+									) : (
+										<div className="text-center py-12 text-muted-foreground">
+											<Icon icon="solar:chart-2-bold-duotone" size={48} className="mx-auto mb-4 text-gray-400" />
+											<Text>No performance reports available for this project.</Text>
+										</div>
+									)}
+								</CardContent>
+							</Card>
+						</TabsContent>
+					</Tabs>
+
 					<Card>
 						<CardHeader>
 							<CardTitle>Reports & Actions</CardTitle>
-							<CardDescription>Generate reports and manage project actions</CardDescription>
+							<CardDescription>Generate and export reports for this project</CardDescription>
 						</CardHeader>
 						<CardContent>
-							<div className="grid grid-cols-2 gap-4">
-								<Button className="h-auto p-4 flex-col">
+							<div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+								<Button 
+									className="h-auto p-4 flex-col"
+									onClick={async () => {
+										try {
+											const projectId = project?.dbId || parseInt(project?.id || "0");
+											await loadProjectReports(projectId);
+											setReportsTab("project-reports");
+											toast.success("Performance report generated");
+										} catch (error: any) {
+											toast.error("Failed to generate report");
+										}
+									}}
+								>
 									<Icon icon="solar:document-text-bold-duotone" size={32} className="mb-2" />
-									<Text className="font-semibold">Implementation Report</Text>
+									<Text className="font-semibold">Performance Report</Text>
 									<Text variant="body2" className="text-muted-foreground">Generate comprehensive report</Text>
 								</Button>
-								<Button variant="outline" className="h-auto p-4 flex-col">
+								<Button 
+									variant="outline" 
+									className="h-auto p-4 flex-col"
+									onClick={async () => {
+										try {
+											const projectId = project?.dbId || parseInt(project?.id || "0");
+											const blob = await projectReportService.exportReport('performance', 'pdf', { projectId });
+											const url = window.URL.createObjectURL(blob);
+											const a = document.createElement('a');
+											a.href = url;
+											a.download = `project-${projectId}-report.pdf`;
+											document.body.appendChild(a);
+											a.click();
+											window.URL.revokeObjectURL(url);
+											document.body.removeChild(a);
+											toast.success("Report exported successfully");
+										} catch (error: any) {
+											toast.error("Failed to export report");
+										}
+									}}
+								>
 									<Icon icon="solar:download-bold-duotone" size={32} className="mb-2" />
 									<Text className="font-semibold">Export PDF</Text>
 									<Text variant="body2" className="text-muted-foreground">Download as PDF</Text>
 								</Button>
-								<Button variant="outline" className="h-auto p-4 flex-col">
+								<Button 
+									variant="outline" 
+									className="h-auto p-4 flex-col"
+									onClick={async () => {
+										try {
+											const projectId = project?.dbId || parseInt(project?.id || "0");
+											const blob = await projectReportService.exportReport('performance', 'excel', { projectId });
+											const url = window.URL.createObjectURL(blob);
+											const a = document.createElement('a');
+											a.href = url;
+											a.download = `project-${projectId}-report.xlsx`;
+											document.body.appendChild(a);
+											a.click();
+											window.URL.revokeObjectURL(url);
+											document.body.removeChild(a);
+											toast.success("Report exported successfully");
+										} catch (error: any) {
+											toast.error("Failed to export report");
+										}
+									}}
+								>
 									<Icon icon="solar:file-excel-bold-duotone" size={32} className="mb-2" />
 									<Text className="font-semibold">Export Excel</Text>
 									<Text variant="body2" className="text-muted-foreground">Download as Excel</Text>
@@ -1073,6 +1773,62 @@ export default function ImplementationProjectDetailPage() {
 							</div>
 						</CardContent>
 					</Card>
+
+					{/* Review Dialog */}
+					<Dialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
+						<DialogContent className="max-w-2xl">
+							<DialogHeader>
+								<DialogTitle>Review Work Report</DialogTitle>
+								<DialogDescription>
+									Review and approve or mark as reviewed the work report from {selectedReport?.staffName || 'Employee'}
+								</DialogDescription>
+							</DialogHeader>
+							{selectedReport && (
+								<div className="space-y-4">
+									<div>
+										<Text variant="body2" className="font-semibold mb-2">Report Details</Text>
+										<div className="p-3 rounded bg-gray-50 space-y-1">
+											<Text variant="body2"><strong>Report ID:</strong> {selectedReport.reportId || selectedReport.id}</Text>
+											<Text variant="body2"><strong>Type:</strong> {selectedReport.reportType?.replace(/\b\w/g, l => l.toUpperCase())}</Text>
+											<Text variant="body2"><strong>Date:</strong> {formatDate(selectedReport.reportDate)}</Text>
+											<Text variant="body2"><strong>Employee:</strong> {selectedReport.staffName || 'N/A'}</Text>
+										</div>
+									</div>
+									<div>
+										<Label>Review Notes (Optional)</Label>
+										<Textarea
+											value={reviewNotes}
+											onChange={(e) => setReviewNotes(e.target.value)}
+											placeholder="Add any notes or comments about this work report..."
+											rows={4}
+										/>
+									</div>
+								</div>
+							)}
+							<DialogFooter>
+								<Button variant="outline" onClick={() => {
+									setReviewDialogOpen(false);
+									setReviewNotes("");
+									setSelectedReport(null);
+								}}>
+									Cancel
+								</Button>
+								<Button
+									variant="secondary"
+									onClick={() => selectedReport && handleReviewReport(selectedReport, 'reviewed')}
+								>
+									<Icon icon="solar:check-read-bold-duotone" size={16} className="mr-2" />
+									Mark as Reviewed
+								</Button>
+								<Button
+									onClick={() => selectedReport && handleReviewReport(selectedReport, 'approved')}
+								>
+									<Icon icon="solar:check-circle-bold-duotone" size={16} className="mr-2" />
+									Approve
+								</Button>
+							</DialogFooter>
+						</DialogContent>
+					</Dialog>
 				</TabsContent>
 			</Tabs>
 		</div>

@@ -2,22 +2,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Icon } from "@/components/icon";
-import { Text } from "@/ui/typography";
+import { Text, Title } from "@/ui/typography";
 import { useNavigate, useLocation } from "react-router";
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { Input } from "@/ui/input";
 import { Progress } from "@/ui/progress";
-
-// Mock data
-const mockTasks = [
-	{ id: 1, title: "Complete Design Report", project: "WASAC Water Supply", assignee: "Dr. Sarah Johnson", dueDate: "2024-02-20", status: "In Progress", priority: "High", progress: 70 },
-	{ id: 2, title: "ESIA Documentation Review", project: "RWB Infrastructure", assignee: "Dr. Emily Davis", dueDate: "2024-02-18", status: "Overdue", priority: "Urgent", progress: 45 },
-	{ id: 3, title: "Feasibility Study Finalization", project: "REMA Impact Study", assignee: "Eng. Michael Brown", dueDate: "2024-02-25", status: "Pending", priority: "Medium", progress: 0 },
-	{ id: 4, title: "Technical Drawings Preparation", project: "WASAC Water Supply", assignee: "Eng. Maria Garcia", dueDate: "2024-02-22", status: "In Progress", priority: "High", progress: 30 },
-	{ id: 5, title: "Client Presentation", project: "Energy Sector Analysis", assignee: "Project Manager", dueDate: "2024-02-19", status: "Completed", priority: "Medium", progress: 100 },
-];
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
+import { Label } from "@/ui/label";
+import { toast } from "sonner";
+import taskService, { type Task } from "@/api/services/taskService";
+import staffService, { type StaffUser } from "@/api/services/staffService";
+import { format } from "date-fns";
 
 export default function TasksPage() {
 	const navigate = useNavigate();
@@ -29,23 +27,199 @@ export default function TasksPage() {
 		if (location.pathname.includes('/reassign')) return 'reassign';
 		return 'all';
 	});
+	const [tasks, setTasks] = useState<Task[]>([]);
+	const [isLoading, setIsLoading] = useState(true);
+	const [taskStats, setTaskStats] = useState({ total: 0, pending: 0, inProgress: 0, completed: 0, overdue: 0, overdueCount: 0 });
+	const [staffMembers, setStaffMembers] = useState<StaffUser[]>([]);
+	const [showReassignDialog, setShowReassignDialog] = useState<number | null>(null);
+	const [reassignForm, setReassignForm] = useState({ assigneeId: "", assigneeName: "" });
+	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [statusFilter, setStatusFilter] = useState<string>("all");
+	const [priorityFilter, setPriorityFilter] = useState<string>("all");
 
-	const filteredTasks = mockTasks.filter(t => {
-		const matchesSearch = t.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			t.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			t.assignee.toLowerCase().includes(searchTerm.toLowerCase());
-		
-		if (activeTab === 'progress') return matchesSearch && t.status === "In Progress";
-		if (activeTab === 'overdue') return matchesSearch && t.status === "Overdue";
-		return matchesSearch;
-	});
+	useEffect(() => {
+		loadTasks();
+		loadStaffMembers();
+	}, [activeTab, statusFilter, priorityFilter]);
+
+	const loadTasks = async () => {
+		try {
+			setIsLoading(true);
+			const filters: any = {
+				limit: 1000,
+			};
+
+			if (searchTerm) {
+				filters.search = searchTerm;
+			}
+
+			if (statusFilter !== "all") {
+				filters.status = statusFilter;
+			}
+
+			if (priorityFilter !== "all") {
+				filters.priority = priorityFilter;
+			}
+
+			// For overdue tab, filter overdue tasks
+			if (activeTab === 'overdue') {
+				filters.overdue = true;
+			}
+
+			const response = await taskService.getTasks(filters);
+			if (response.success) {
+				setTasks(response.data || []);
+				if (response.stats) {
+					setTaskStats(response.stats);
+				}
+			}
+		} catch (error: any) {
+			console.error("Error loading tasks:", error);
+			toast.error(error.message || "Failed to load tasks");
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const loadStaffMembers = async () => {
+		try {
+			const response = await staffService.getStaffList({ limit: 100 });
+			if (response && typeof response === 'object') {
+				if ('success' in response && (response as any).success) {
+					const backendResponse = response as any;
+					const staffData = backendResponse.data;
+					if (Array.isArray(staffData)) {
+						setStaffMembers(staffData);
+					}
+				} else if (Array.isArray(response)) {
+					setStaffMembers(response);
+				}
+			}
+		} catch (error: any) {
+			console.error('Error loading staff members:', error);
+		}
+	};
+
+	const handleReassignTask = async (taskId: string | number) => {
+		if (!reassignForm.assigneeId) {
+			toast.error("Please select an assignee");
+			return;
+		}
+
+		try {
+			setIsSubmitting(true);
+			const selectedStaff = staffMembers.find(s => s.id === parseInt(reassignForm.assigneeId));
+			const assigneeName = selectedStaff ? `${selectedStaff.firstName} ${selectedStaff.lastName}` : reassignForm.assigneeName;
+
+			const response = await taskService.updateTask(taskId, {
+				assigneeId: parseInt(reassignForm.assigneeId),
+				assigneeName: assigneeName,
+				assigneeIds: [parseInt(reassignForm.assigneeId)],
+				assigneeNames: [assigneeName]
+			});
+
+			if (response.success) {
+				toast.success("Task reassigned successfully");
+				setShowReassignDialog(null);
+				setReassignForm({ assigneeId: "", assigneeName: "" });
+				loadTasks();
+			} else {
+				toast.error(response.message || "Failed to reassign task");
+			}
+		} catch (error: any) {
+			console.error("Error reassigning task:", error);
+			toast.error(error.message || "Failed to reassign task");
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
+	const filteredTasks = useMemo(() => {
+		let filtered = tasks;
+
+		// Filter by search term
+		if (searchTerm) {
+			filtered = filtered.filter(t => 
+				t.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+				(t.projectName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+				(t.assigneeName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+				(t.assigneeNames || []).some(name => name.toLowerCase().includes(searchTerm.toLowerCase()))
+			);
+		}
+
+		// Filter by active tab
+		if (activeTab === 'progress') {
+			filtered = filtered.filter(t => t.status === 'in_progress');
+		} else if (activeTab === 'overdue') {
+			// Overdue tasks: due date passed and not completed/cancelled
+			const today = new Date();
+			today.setHours(0, 0, 0, 0);
+			filtered = filtered.filter(t => {
+				if (t.status === 'completed' || t.status === 'cancelled') return false;
+				const dueDate = new Date(t.dueDate);
+				dueDate.setHours(0, 0, 0, 0);
+				return dueDate < today;
+			});
+		}
+
+		return filtered;
+	}, [tasks, searchTerm, activeTab]);
+
+	const getStatusColor = (status: string) => {
+		switch (status) {
+			case "completed":
+				return "bg-green-100 text-green-800";
+			case "in_progress":
+				return "bg-blue-100 text-blue-800";
+			case "overdue":
+				return "bg-red-100 text-red-800";
+			case "pending":
+				return "bg-yellow-100 text-yellow-800";
+			case "cancelled":
+				return "bg-gray-100 text-gray-800";
+			default:
+				return "bg-gray-100 text-gray-800";
+		}
+	};
+
+	const getStatusLabel = (status: string) => {
+		return status.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+	};
+
+	const getPriorityColor = (priority: string) => {
+		switch (priority) {
+			case "urgent":
+				return "bg-red-100 text-red-800";
+			case "high":
+				return "bg-orange-100 text-orange-800";
+			case "medium":
+				return "bg-yellow-100 text-yellow-800";
+			case "low":
+				return "bg-green-100 text-green-800";
+			default:
+				return "bg-gray-100 text-gray-800";
+		}
+	};
+
+	const getPriorityLabel = (priority: string) => {
+		return priority.charAt(0).toUpperCase() + priority.slice(1);
+	};
+
+	const isOverdue = (task: Task) => {
+		if (task.status === 'completed' || task.status === 'cancelled') return false;
+		const today = new Date();
+		today.setHours(0, 0, 0, 0);
+		const dueDate = new Date(task.dueDate);
+		dueDate.setHours(0, 0, 0, 0);
+		return dueDate < today;
+	};
 
 	return (
 		<div className="space-y-6">
 			<div className="flex items-center justify-between">
 				<div>
-					<h1 className="text-3xl font-bold text-gray-900">Task Oversight</h1>
-					<Text className="text-gray-600 mt-1">
+					<Title as="h1" className="text-3xl font-bold">Task Oversight</Title>
+					<Text className="text-muted-foreground mt-1">
 						Monitor task progress, reassign tasks, and track overdue items
 					</Text>
 				</div>
@@ -63,7 +237,7 @@ export default function TasksPage() {
 						<Icon icon="solar:checklist-bold-duotone" size={20} className="text-blue-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-blue-600">{mockTasks.length}</div>
+						<div className="text-2xl font-bold text-blue-600">{taskStats.total}</div>
 						<Text variant="body2" className="text-muted-foreground">
 							All tasks
 						</Text>
@@ -77,7 +251,7 @@ export default function TasksPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-orange-600">
-							{mockTasks.filter(t => t.status === "In Progress").length}
+							{taskStats.inProgress}
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Active tasks
@@ -92,7 +266,7 @@ export default function TasksPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-red-600">
-							{mockTasks.filter(t => t.status === "Overdue").length}
+							{taskStats.overdueCount || filteredTasks.filter(t => isOverdue(t)).length}
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Requires attention
@@ -107,7 +281,7 @@ export default function TasksPage() {
 					</CardHeader>
 					<CardContent>
 						<div className="text-2xl font-bold text-green-600">
-							{mockTasks.filter(t => t.status === "Completed").length}
+							{taskStats.completed}
 						</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Finished tasks
@@ -118,77 +292,240 @@ export default function TasksPage() {
 
 			<Card>
 				<CardHeader>
-					<div className="flex items-center justify-between">
+					<div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
 						<CardTitle>Tasks Management</CardTitle>
-						<Input
-							placeholder="Search tasks..."
-							value={searchTerm}
-							onChange={(e) => setSearchTerm(e.target.value)}
-							className="w-64"
-						/>
+						<div className="flex flex-col md:flex-row gap-2 w-full md:w-auto">
+							<Input
+								placeholder="Search tasks..."
+								value={searchTerm}
+								onChange={(e) => setSearchTerm(e.target.value)}
+								className="w-full md:w-64"
+							/>
+							<Select value={statusFilter} onValueChange={setStatusFilter}>
+								<SelectTrigger className="w-full md:w-32">
+									<SelectValue placeholder="Status" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">All Status</SelectItem>
+									<SelectItem value="pending">Pending</SelectItem>
+									<SelectItem value="in_progress">In Progress</SelectItem>
+									<SelectItem value="completed">Completed</SelectItem>
+									<SelectItem value="overdue">Overdue</SelectItem>
+									<SelectItem value="cancelled">Cancelled</SelectItem>
+								</SelectContent>
+							</Select>
+							<Select value={priorityFilter} onValueChange={setPriorityFilter}>
+								<SelectTrigger className="w-full md:w-32">
+									<SelectValue placeholder="Priority" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">All Priority</SelectItem>
+									<SelectItem value="low">Low</SelectItem>
+									<SelectItem value="medium">Medium</SelectItem>
+									<SelectItem value="high">High</SelectItem>
+									<SelectItem value="urgent">Urgent</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
 					</div>
 				</CardHeader>
 				<CardContent>
 					<Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
 						<TabsList className="grid w-full grid-cols-4">
-							<TabsTrigger value="all">All Tasks</TabsTrigger>
-							<TabsTrigger value="progress">Task Progress</TabsTrigger>
-							<TabsTrigger value="overdue">Overdue Tasks</TabsTrigger>
+							<TabsTrigger value="all">All Tasks ({taskStats.total})</TabsTrigger>
+							<TabsTrigger value="progress">Task Progress ({taskStats.inProgress})</TabsTrigger>
+							<TabsTrigger value="overdue">Overdue Tasks ({taskStats.overdueCount || filteredTasks.filter(t => isOverdue(t)).length})</TabsTrigger>
 							<TabsTrigger value="reassign">Task Reassignment</TabsTrigger>
 						</TabsList>
 
 						<TabsContent value={activeTab} className="mt-4">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Task</TableHead>
-										<TableHead>Project</TableHead>
-										<TableHead>Assignee</TableHead>
-										<TableHead>Due Date</TableHead>
-										<TableHead>Progress</TableHead>
-										<TableHead>Priority</TableHead>
-										<TableHead>Status</TableHead>
-										<TableHead>Actions</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{filteredTasks.map((task) => (
-										<TableRow key={task.id}>
-											<TableCell className="font-medium">{task.title}</TableCell>
-											<TableCell>{task.project}</TableCell>
-											<TableCell>{task.assignee}</TableCell>
-											<TableCell>{new Date(task.dueDate).toLocaleDateString()}</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-2">
-													<Progress value={task.progress} className="w-20 h-2" />
-													<span>{task.progress}%</span>
-												</div>
-											</TableCell>
-											<TableCell>
-												<Badge variant={task.priority === "Urgent" ? "destructive" : task.priority === "High" ? "secondary" : "default"}>
-													{task.priority}
-												</Badge>
-											</TableCell>
-											<TableCell>
-												<Badge variant={task.status === "Completed" ? "default" : task.status === "Overdue" ? "destructive" : task.status === "In Progress" ? "secondary" : "outline"}>
-													{task.status}
-												</Badge>
-											</TableCell>
-											<TableCell>
-												{(activeTab === 'reassign' || task.status === "Overdue") && (
-													<Button variant="ghost" size="sm">
-														<Icon icon="solar:user-id-bold-duotone" size={16} />
-													</Button>
-												)}
-											</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
+							{isLoading ? (
+								<div className="flex items-center justify-center py-8">
+									<Icon icon="solar:loading-bold-duotone" className="h-8 w-8 animate-spin" />
+								</div>
+							) : filteredTasks.length === 0 ? (
+								<div className="text-center py-8">
+									<Text className="text-muted-foreground">No tasks found</Text>
+								</div>
+							) : (
+								<div className="overflow-x-auto">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>Task ID</TableHead>
+												<TableHead>Task</TableHead>
+												<TableHead>Project</TableHead>
+												<TableHead>Assignee</TableHead>
+												<TableHead>Due Date</TableHead>
+												<TableHead>Progress</TableHead>
+												<TableHead>Priority</TableHead>
+												<TableHead>Status</TableHead>
+												<TableHead>Actions</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{filteredTasks.map((task) => {
+												const overdue = isOverdue(task);
+												return (
+													<TableRow key={task.id || task.dbId} className={overdue ? "bg-red-50 dark:bg-red-950/20" : ""}>
+														<TableCell>
+															<Text className="font-mono text-sm">{task.id}</Text>
+														</TableCell>
+														<TableCell className="font-medium">
+															<div>
+																<Text className="font-semibold">{task.title}</Text>
+																{task.description && (
+																	<Text variant="body2" className="text-muted-foreground line-clamp-1">
+																		{task.description}
+																	</Text>
+																)}
+															</div>
+														</TableCell>
+														<TableCell>
+															<Text>{task.projectName || task.projectCode || "N/A"}</Text>
+														</TableCell>
+														<TableCell>
+															<div>
+																{task.assigneeNames && task.assigneeNames.length > 0 ? (
+																	<div className="space-y-1">
+																		{task.assigneeNames.map((name, idx) => (
+																			<Text key={idx} className="text-sm">{name}</Text>
+																		))}
+																	</div>
+																) : (
+																	<Text>{task.assigneeName || "Unassigned"}</Text>
+																)}
+															</div>
+														</TableCell>
+														<TableCell>
+															<div className={overdue ? "text-red-600 font-semibold" : ""}>
+																{task.dueDate ? format(new Date(task.dueDate), 'MMM dd, yyyy') : 'N/A'}
+																{overdue && (
+																	<Badge variant="destructive" className="ml-2 text-xs">
+																		Overdue
+																	</Badge>
+																)}
+															</div>
+														</TableCell>
+														<TableCell>
+															<div className="flex items-center gap-2">
+																<Progress value={task.progress} className="w-20 h-2" />
+																<span className="text-sm font-medium">{task.progress}%</span>
+															</div>
+														</TableCell>
+														<TableCell>
+															<Badge className={getPriorityColor(task.priority)}>
+																{getPriorityLabel(task.priority)}
+															</Badge>
+														</TableCell>
+														<TableCell>
+															<Badge className={getStatusColor(task.status)}>
+																{getStatusLabel(task.status)}
+															</Badge>
+														</TableCell>
+														<TableCell>
+															{(activeTab === 'reassign' || overdue || task.status === 'overdue') && (
+																<Button 
+																	variant="ghost" 
+																	size="sm"
+																	onClick={() => {
+																		setShowReassignDialog(task.dbId || parseInt(task.id));
+																		setReassignForm({
+																			assigneeId: task.assigneeId?.toString() || "",
+																			assigneeName: task.assigneeName || ""
+																		});
+																	}}
+																	title="Reassign Task"
+																>
+																	<Icon icon="solar:user-id-bold-duotone" size={16} />
+																</Button>
+															)}
+														</TableCell>
+													</TableRow>
+												);
+											})}
+										</TableBody>
+									</Table>
+								</div>
+							)}
 						</TabsContent>
 					</Tabs>
 				</CardContent>
 			</Card>
+
+			{/* Reassign Task Dialog */}
+			<Dialog open={showReassignDialog !== null} onOpenChange={(open) => {
+				if (!open) {
+					setShowReassignDialog(null);
+					setReassignForm({ assigneeId: "", assigneeName: "" });
+				}
+			}}>
+				<DialogContent className="max-w-md">
+					<DialogHeader>
+						<DialogTitle className="flex items-center gap-2">
+							<Icon icon="solar:user-id-bold-duotone" size={20} />
+							Reassign Task
+						</DialogTitle>
+						<DialogDescription>
+							Select a new assignee for this task
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-4 py-4">
+						<div>
+							<Label htmlFor="assignee">Assign To *</Label>
+							<Select 
+								value={reassignForm.assigneeId} 
+								onValueChange={(value) => {
+									const selectedStaff = staffMembers.find(s => s.id === parseInt(value));
+									setReassignForm({
+										assigneeId: value,
+										assigneeName: selectedStaff ? `${selectedStaff.firstName} ${selectedStaff.lastName}` : ""
+									});
+								}}
+							>
+								<SelectTrigger id="assignee">
+									<SelectValue placeholder="Select assignee" />
+								</SelectTrigger>
+								<SelectContent>
+									{staffMembers.map((staff) => (
+										<SelectItem key={staff.id} value={staff.id.toString()}>
+											{staff.firstName} {staff.lastName} ({staff.email})
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+					</div>
+					<div className="flex justify-end gap-2">
+						<Button
+							variant="outline"
+							onClick={() => {
+								setShowReassignDialog(null);
+								setReassignForm({ assigneeId: "", assigneeName: "" });
+							}}
+							disabled={isSubmitting}
+						>
+							Cancel
+						</Button>
+						<Button
+							onClick={() => showReassignDialog && handleReassignTask(showReassignDialog)}
+							disabled={isSubmitting || !reassignForm.assigneeId}
+						>
+							{isSubmitting ? (
+								<>
+									<Icon icon="solar:loading-bold-duotone" className="mr-2 h-4 w-4 animate-spin" />
+									Reassigning...
+								</>
+							) : (
+								<>
+									<Icon icon="solar:check-circle-bold-duotone" className="mr-2 h-4 w-4" />
+									Reassign Task
+								</>
+							)}
+						</Button>
+					</div>
+				</DialogContent>
+			</Dialog>
 		</div>
 	);
 }

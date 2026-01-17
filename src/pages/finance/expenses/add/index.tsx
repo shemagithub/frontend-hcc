@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useState, useEffect, useRef } from "react";
+import { useNavigate, useLocation } from "react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
@@ -25,10 +25,15 @@ const expenseCategories = [
 
 export default function AddExpensePage() {
 	const navigate = useNavigate();
+	const location = useLocation();
 	const { formatCurrency } = useCurrencyFormat();
+	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+	const [isUploadingFile, setIsUploadingFile] = useState(false);
 	const [projects, setProjects] = useState<any[]>([]);
+	const [selectedFile, setSelectedFile] = useState<File | null>(null);
+	const [isDragging, setIsDragging] = useState(false);
 
 	const [formData, setFormData] = useState<CreateExpenseRequest>({
 		category: 'Other',
@@ -41,11 +46,23 @@ export default function AddExpensePage() {
 		vendor: null,
 		invoiceNumber: null,
 		receiptPath: null,
+		receiptData: null,
+		receiptName: null,
+		receiptType: null,
+		receiptSize: null,
 	});
 
 	useEffect(() => {
 		loadProjects();
 	}, []);
+
+	useEffect(() => {
+		const params = new URLSearchParams(location.search);
+		const categoryFromUrl = params.get("category") as CreateExpenseRequest["category"] | null;
+		if (categoryFromUrl && expenseCategories.includes(categoryFromUrl)) {
+			setFormData((prev) => ({ ...prev, category: categoryFromUrl }));
+		}
+	}, [location.search]);
 
 	const loadProjects = async () => {
 		try {
@@ -59,6 +76,121 @@ export default function AddExpensePage() {
 			toast.error("Failed to load projects");
 		} finally {
 			setIsLoadingProjects(false);
+		}
+	};
+
+	const convertFileToBase64 = (file: File): Promise<string> => {
+		return new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => {
+				const result = reader.result as string;
+				resolve(result);
+			};
+			reader.onerror = (error) => reject(error);
+			reader.readAsDataURL(file);
+		});
+	};
+
+	const formatFileSize = (bytes: number): string => {
+		if (bytes === 0) return '0 Bytes';
+		const k = 1024;
+		const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+		const i = Math.floor(Math.log(bytes) / Math.log(k));
+		return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+	};
+
+	const handleFileSelect = async (file: File) => {
+		// Increased limit to 200MB to match document upload limits
+		// Base64 encoding increases size by ~33%, so 200MB becomes ~267MB
+		// MySQL max_allowed_packet is set to 300MB, so this is safe
+		const maxSize = 200 * 1024 * 1024; // 200MB limit
+		
+		if (file.size > maxSize) {
+			toast.error(`File "${file.name}" exceeds 200MB limit. Please upload a smaller file.`);
+			return;
+		}
+
+		try {
+			setIsUploadingFile(true);
+			
+			// Show progress for large files
+			if (file.size > 10 * 1024 * 1024) {
+				toast.info(`Processing large file "${file.name}" (${formatFileSize(file.size)})...`, {
+					duration: 3000,
+				});
+			}
+			
+			const base64 = await convertFileToBase64(file);
+			
+			// Extract base64 data (remove data URL prefix if present)
+			const base64Data = base64.includes(",") ? base64.split(",")[1] : base64;
+			
+			// No size check here - let the backend handle it with proper max_allowed_packet setting
+			// The backend will set max_allowed_packet to 300MB, which can handle files up to ~200MB
+			
+			setSelectedFile(file);
+			setFormData({
+				...formData,
+				receiptData: base64Data,
+				receiptName: file.name,
+				receiptType: file.type || "application/octet-stream",
+				receiptSize: formatFileSize(file.size),
+			});
+			
+			toast.success(`File "${file.name}" ready to upload`);
+		} catch (error) {
+			console.error(`Error converting file ${file.name}:`, error);
+			toast.error(`Failed to process file "${file.name}"`);
+		} finally {
+			setIsUploadingFile(false);
+		}
+	};
+
+	const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		if (e.target.files && e.target.files[0]) {
+			handleFileSelect(e.target.files[0]);
+		}
+		e.target.value = '';
+	};
+
+	const handleDragEnter = (e: React.DragEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+		setIsDragging(true);
+	};
+
+	const handleDragLeave = (e: React.DragEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+		setIsDragging(false);
+	};
+
+	const handleDragOver = (e: React.DragEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+	};
+
+	const handleDrop = (e: React.DragEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+		setIsDragging(false);
+
+		if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+			handleFileSelect(e.dataTransfer.files[0]);
+		}
+	};
+
+	const handleRemoveFile = () => {
+		setSelectedFile(null);
+		setFormData({
+			...formData,
+			receiptData: null,
+			receiptName: null,
+			receiptType: null,
+			receiptSize: null,
+		});
+		if (fileInputRef.current) {
+			fileInputRef.current.value = '';
 		}
 	};
 
@@ -78,9 +210,13 @@ export default function AddExpensePage() {
 
 		try {
 			setIsSubmitting(true);
-			await expenseService.createExpense(formData);
-			toast.success("Expense created successfully");
-			navigate("/finance/expenses");
+			const response = await expenseService.createExpense(formData);
+			if (response.success) {
+				toast.success("Expense created successfully");
+				navigate("/finance/expenses");
+			} else {
+				toast.error(response.message || "Failed to create expense");
+			}
 		} catch (error: any) {
 			console.error("Error creating expense:", error);
 			toast.error(error.message || "Failed to create expense");
@@ -186,9 +322,10 @@ export default function AddExpensePage() {
 								<Select
 									value={formData.projectId?.toString() || "placeholder"}
 									onValueChange={(value) => setFormData({ ...formData, projectId: value === "placeholder" ? null : parseInt(value) })}
+									disabled={isLoadingProjects}
 								>
 									<SelectTrigger id="project">
-										<SelectValue placeholder="Select project" />
+										<SelectValue placeholder={isLoadingProjects ? "Loading projects..." : "Select project"} />
 									</SelectTrigger>
 									<SelectContent>
 										<SelectItem value="placeholder">None</SelectItem>
@@ -239,30 +376,86 @@ export default function AddExpensePage() {
 								</Select>
 							</div>
 
+							{/* Receipt Upload */}
 							<div>
 								<Label htmlFor="receipt">Receipt Upload</Label>
-								<Input
-									id="receipt"
-									type="file"
-									accept="image/*,.pdf"
-									onChange={(e) => {
-										// File upload handling can be added later
-										// For now, just a placeholder
-										if (e.target.files && e.target.files[0]) {
-											toast.info("File upload feature coming soon. Please note the file location for now.");
-										}
-									}}
-								/>
-								<Text variant="body2" className="text-gray-500 mt-1">
-									File upload feature coming soon
-								</Text>
+								<div
+									className={`mt-2 border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
+										isDragging
+											? "border-primary bg-primary/5"
+											: selectedFile
+											? "border-green-500 bg-green-50"
+											: "border-gray-300 hover:border-gray-400"
+									}`}
+									onDragEnter={handleDragEnter}
+									onDragOver={handleDragOver}
+									onDragLeave={handleDragLeave}
+									onDrop={handleDrop}
+								>
+									{selectedFile ? (
+										<div className="space-y-2">
+											<Icon icon="solar:file-check-bold-duotone" size={48} className="mx-auto text-green-500" />
+											<Text className="font-medium">{selectedFile.name}</Text>
+											<Text variant="body2" className="text-muted-foreground">
+												{formData.receiptSize}
+											</Text>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												onClick={handleRemoveFile}
+												className="mt-2"
+											>
+												<Icon icon="solar:trash-bin-trash-bold-duotone" size={16} className="mr-2" />
+												Remove File
+											</Button>
+										</div>
+									) : (
+										<div className="space-y-2">
+											<Icon icon="solar:file-plus-bold-duotone" size={48} className="mx-auto text-gray-400" />
+											<Text className="text-sm text-gray-600">
+												Drag and drop a receipt here, or click to browse
+											</Text>
+											<Text variant="body2" className="text-muted-foreground">
+												Supports images and PDFs (max 200MB)
+											</Text>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												onClick={() => fileInputRef.current?.click()}
+												disabled={isUploadingFile}
+											>
+												{isUploadingFile ? (
+													<>
+														<Icon icon="solar:loading-circle-bold-duotone" size={16} className="mr-2 animate-spin" />
+														Processing...
+													</>
+												) : (
+													<>
+														<Icon icon="solar:upload-bold-duotone" size={16} className="mr-2" />
+														Choose File
+													</>
+												)}
+											</Button>
+										</div>
+									)}
+									<input
+										ref={fileInputRef}
+										id="receipt"
+										type="file"
+										accept="image/*,.pdf"
+										onChange={handleFileInputChange}
+										className="hidden"
+									/>
+								</div>
 							</div>
 
 							<div className="flex justify-end gap-3 pt-4">
 								<Button type="button" variant="outline" onClick={() => navigate("/finance/expenses")}>
 									Cancel
 								</Button>
-								<Button type="submit" disabled={isSubmitting}>
+								<Button type="submit" disabled={isSubmitting || isUploadingFile}>
 									{isSubmitting ? (
 										<>
 											<Icon icon="solar:loading-circle-bold-duotone" size={18} className="mr-2 animate-spin" />
@@ -311,6 +504,14 @@ export default function AddExpensePage() {
 											<Text variant="body2">Project:</Text>
 											<Text variant="body2" className="font-semibold">
 												{projects.find(p => (p.id || p.dbId) === formData.projectId)?.name || 'Unknown'}
+											</Text>
+										</div>
+									)}
+									{selectedFile && (
+										<div className="flex justify-between">
+											<Text variant="body2">Receipt:</Text>
+											<Text variant="body2" className="font-semibold text-green-600">
+												{selectedFile.name}
 											</Text>
 										</div>
 									)}

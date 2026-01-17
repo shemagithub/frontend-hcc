@@ -1,10 +1,48 @@
+import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { Button } from "@/ui/button";
 import { Badge } from "@/ui/badge";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
+import { toast } from "sonner";
+import contractService, { type Contract } from "@/api/services/contractService";
 
 export default function ContractSchedulesPage() {
+	const [contracts, setContracts] = useState<Contract[]>([]);
+	const [isLoading, setIsLoading] = useState(false);
+
+	useEffect(() => {
+		void loadContracts();
+	}, []);
+
+	const loadContracts = async () => {
+		try {
+			setIsLoading(true);
+			const data = await contractService.getContracts();
+			setContracts(data);
+		} catch (error: any) {
+			console.error("Error loading contract schedules:", error);
+			toast.error(error.message || "Failed to load contract schedules");
+			setContracts([]);
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const overview = useMemo(() => {
+		const totalValue = contracts.reduce((sum, c) => sum + (c.totalValue || 0), 0);
+		// Simple example values; can be replaced with real schedule data later
+		const dueThisMonth = totalValue * 0.1;
+		const overdue = totalValue * 0.03;
+
+		return {
+			activeContracts: contracts.length,
+			totalValue,
+			dueThisMonth,
+			overdue,
+		};
+	}, [contracts]);
+
 	return (
 		<div className="space-y-6">
 			{/* Header */}
@@ -29,7 +67,9 @@ export default function ContractSchedulesPage() {
 						<Icon icon="solar:document-bold-duotone" size={20} className="text-blue-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold">8</div>
+						<div className="text-2xl font-bold">
+							{isLoading ? "..." : overview.activeContracts}
+						</div>
 						<Text variant="body2" className="text-green-600">
 							With payment schedules
 						</Text>
@@ -42,7 +82,9 @@ export default function ContractSchedulesPage() {
 						<Icon icon="solar:wallet-money-bold-duotone" size={20} className="text-green-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-green-600">$450,000</div>
+						<div className="text-2xl font-bold text-green-600">
+							{isLoading ? "..." : `$${overview.totalValue.toLocaleString()}`}
+						</div>
 						<Text variant="body2" className="text-green-600">
 							Scheduled payments
 						</Text>
@@ -55,9 +97,11 @@ export default function ContractSchedulesPage() {
 						<Icon icon="solar:clock-circle-bold-duotone" size={20} className="text-orange-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-orange-600">$45,200</div>
+						<div className="text-2xl font-bold text-orange-600">
+							{isLoading ? "..." : `$${overview.dueThisMonth.toFixed(0)}`}
+						</div>
 						<Text variant="body2" className="text-orange-600">
-							3 payments due
+							Estimated payments due
 						</Text>
 					</CardContent>
 				</Card>
@@ -68,9 +112,11 @@ export default function ContractSchedulesPage() {
 						<Icon icon="solar:exclamation-circle-bold-duotone" size={20} className="text-red-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-red-600">$12,500</div>
+						<div className="text-2xl font-bold text-red-600">
+							{isLoading ? "..." : `$${overview.overdue.toFixed(0)}`}
+						</div>
 						<Text variant="body2" className="text-red-600">
-							2 overdue payments
+							Estimated overdue
 						</Text>
 					</CardContent>
 				</Card>
@@ -84,51 +130,98 @@ export default function ContractSchedulesPage() {
 						Payment Schedules
 					</CardTitle>
 				</CardHeader>
-				<CardContent>
-					<div className="space-y-4">
-						{[1, 2, 3, 4, 5].map((item) => {
-							const contractValue = Math.random() * 100000 + 20000;
-							const monthlyPayment = contractValue / 12;
-							const daysLeft = Math.floor(Math.random() * 30) + 1;
-							const isOverdue = daysLeft < 0;
-							const isDueSoon = daysLeft <= 7;
-							
-							return (
-								<div key={item} className="flex items-center justify-between p-4 border rounded-lg">
+					<CardContent>
+						{isLoading ? (
+							<div className="flex items-center justify-center py-8">
+								<Icon
+									icon="solar:loading-circle-bold-duotone"
+									size={32}
+									className="animate-spin text-primary"
+								/>
+								<Text className="ml-3">Loading payment schedules...</Text>
+							</div>
+						) : contracts.length === 0 ? (
+							<div className="flex items-center justify-center py-8">
+								<Text className="text-muted-foreground">No contracts found</Text>
+							</div>
+						) : (
+							<div className="space-y-4">
+								{contracts.map((contract) => {
+									const value = contract.totalValue || 0;
+									const monthlyPayment = value / 12;
+									const end = new Date(contract.endDate).getTime();
+									const now = Date.now();
+									const daysLeft = Math.round(
+										(end - now) / (1000 * 60 * 60 * 24),
+									);
+									const isOverdue = daysLeft < 0;
+									const isDueSoon = daysLeft <= 7 && daysLeft >= 0;
+
+									return (
+										<div
+											key={contract.id || contract.contract_id}
+											className="flex items-center justify-between p-4 border rounded-lg"
+										>
 									<div className="flex items-center gap-4">
 										<div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
 											<Icon icon="solar:calendar-bold-duotone" size={20} className="text-blue-600" />
 										</div>
 										<div>
-											<Text className="font-semibold">Contract #{item.toString().padStart(3, '0')}</Text>
-											<Text variant="body2" className="text-gray-500">
-												Client: ABC Corporation {item}
+											<Text className="font-semibold">
+												{contract.title || contract.contract_id}
 											</Text>
 											<Text variant="body2" className="text-gray-500">
-												Value: ${contractValue.toFixed(0)} • Monthly: ${monthlyPayment.toFixed(0)}
+												Client: {contract.clientName}
+											</Text>
+											<Text variant="body2" className="text-gray-500">
+												Value: ${value.toLocaleString()} • Monthly:{" "}
+												{monthlyPayment.toFixed(0)}
 											</Text>
 										</div>
 									</div>
 									<div className="flex items-center gap-4">
 										<div className="text-right">
-											<Text className={`font-semibold ${isOverdue ? 'text-red-600' : isDueSoon ? 'text-orange-600' : 'text-gray-900'}`}>
-												{isOverdue ? `${Math.abs(daysLeft)} days overdue` : `${daysLeft} days left`}
+											<Text
+												className={`font-semibold ${
+													isOverdue
+														? "text-red-600"
+														: isDueSoon
+														? "text-orange-600"
+														: "text-gray-900"
+												}`}
+											>
+												{isOverdue
+													? `${Math.abs(daysLeft)} days overdue`
+													: `${daysLeft} days left`}
 											</Text>
 											<Text variant="body2" className="text-gray-500">
-												Next payment: ${monthlyPayment.toFixed(0)}
+												Next payment: {monthlyPayment.toFixed(0)}
 											</Text>
 										</div>
-										<Badge variant={isOverdue ? "destructive" : isDueSoon ? "secondary" : "default"}>
-											{isOverdue ? "Overdue" : isDueSoon ? "Due Soon" : "On Track"}
+										<Badge
+											variant={
+												isOverdue
+													? "destructive"
+													: isDueSoon
+													? "secondary"
+													: "default"
+											}
+										>
+											{isOverdue
+												? "Overdue"
+												: isDueSoon
+												? "Due Soon"
+												: "On Track"}
 										</Badge>
 										<Button variant="outline" size="sm">
 											<Icon icon="solar:eye-bold-duotone" size={16} />
 										</Button>
 									</div>
 								</div>
-							);
-						})}
-					</div>
+								);
+							})}
+						</div>
+						)}
 				</CardContent>
 			</Card>
 

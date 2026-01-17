@@ -19,6 +19,7 @@ export interface StaffSignInRes {
     departmentName?: string;
     position: string;
     role: string;
+    controlPanel?: string;
     status: 'active' | 'inactive' | 'pending';
     profileImage?: string;
     notes?: string;
@@ -42,6 +43,7 @@ export interface StaffUserInfo {
   departmentName?: string;
   position: string;
   role: string;
+  controlPanel?: string;
   status: 'active' | 'inactive' | 'pending';
   profileImage?: string;
   notes?: string;

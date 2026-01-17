@@ -34,12 +34,16 @@ interface CreateStaffForm {
 // Control Panel Options
 const CONTROL_PANELS = [
 	{ value: "dashboard", label: "SuperAdmin Dashboard" },
+	{ value: "finance-department", label: "Finance Department Control Panel" },
 	{ value: "finance", label: "Finance Control Panel" },
 	{ value: "finance-project", label: "Finance Project Control Panel" },
 	{ value: "logistic", label: "Logistic Control Panel" },
 	{ value: "logistic-project", label: "Logistic Project Control Panel" },
 	{ value: "department-director", label: "Department Director Control Panel" },
 	{ value: "project-manager", label: "Project Manager Control Panel" },
+	{ value: "team-skills", label: "Team Skills Control Panel" },
+	{ value: "employee", label: "Employee Control Panel" },
+	{ value: "driver", label: "Driver Control Panel" },
 ] as const;
 
 // Role definitions with permissions

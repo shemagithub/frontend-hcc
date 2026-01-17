@@ -1,10 +1,98 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { Button } from "@/ui/button";
 import { Badge } from "@/ui/badge";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
+import { Input } from "@/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
+import { toast } from "sonner";
+import taxManagementService, { type TaxManagement } from "@/api/services/taxManagementService";
+import { useCurrencyFormat } from "@/hooks/use-currency-format";
 
 export default function TaxesPage() {
+	const navigate = useNavigate();
+	const [taxes, setTaxes] = useState<TaxManagement[]>([]);
+	const [isLoading, setIsLoading] = useState(true);
+	const [stats, setStats] = useState({
+		total: 0,
+		totalPaid: 0,
+		totalPending: 0,
+		totalOverdue: 0,
+		totalAmount: 0,
+		byType: {} as Record<string, { count: number; amount: number }>,
+	});
+	const [filters, setFilters] = useState({
+		taxType: "",
+		taxPeriod: "",
+		status: "",
+		filingStatus: "",
+		search: "",
+	});
+
+	useEffect(() => {
+		loadData();
+	}, [filters]);
+
+	const loadData = async () => {
+		try {
+			setIsLoading(true);
+			const params: any = {
+				page: 1,
+				limit: 100,
+			};
+			if (filters.taxType) params.taxType = filters.taxType;
+			if (filters.taxPeriod) params.taxPeriod = filters.taxPeriod;
+			if (filters.status) params.status = filters.status;
+			if (filters.filingStatus) params.filingStatus = filters.filingStatus;
+			if (filters.search) params.search = filters.search;
+
+			const response = await taxManagementService.getTaxes(params);
+			setTaxes(response?.data || []);
+			if (response?.stats) {
+				setStats(response.stats);
+			}
+		} catch (error: any) {
+			console.error("Error loading taxes:", error);
+			toast.error(error.message || "Failed to load taxes");
+			setTaxes([]);
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const { formatCurrency } = useCurrencyFormat();
+
+	const getStatusColor = (status: string) => {
+		switch (status) {
+			case "paid":
+				return "success";
+			case "overdue":
+				return "destructive";
+			case "filed":
+				return "info";
+			case "pending":
+				return "warning";
+			default:
+				return "default";
+		}
+	};
+
+	const getFilingStatusColor = (status: string) => {
+		switch (status) {
+			case "filed":
+				return "success";
+			case "pending":
+				return "warning";
+			case "not_filed":
+				return "destructive";
+			default:
+				return "default";
+		}
+	};
+
 	return (
 		<div className="space-y-6">
 			{/* Header */}
@@ -15,13 +103,13 @@ export default function TaxesPage() {
 						Manage tax calculations and compliance
 					</Text>
 				</div>
-				<Button>
-					<Icon icon="solar:receipt-bold-duotone" size={18} className="mr-2" />
+				<Button onClick={() => navigate("/finance/payroll/taxes/calculate")}>
+					<Icon icon="solar:calculator-bold-duotone" size={18} className="mr-2" />
 					Calculate Taxes
 				</Button>
 			</div>
 
-			{/* Tax Stats */}
+			{/* Stats */}
 			<div className="grid grid-cols-1 md:grid-cols-4 gap-6">
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -29,7 +117,7 @@ export default function TaxesPage() {
 						<Icon icon="solar:receipt-bold-duotone" size={20} className="text-red-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-red-600">$5,200</div>
+						<div className="text-2xl font-bold text-red-600">{formatCurrency(stats.totalAmount)}</div>
 						<Text variant="body2" className="text-red-600">
 							This month
 						</Text>
@@ -42,7 +130,9 @@ export default function TaxesPage() {
 						<Icon icon="solar:flag-bold-duotone" size={20} className="text-blue-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-blue-600">$3,200</div>
+						<div className="text-2xl font-bold text-blue-600">
+							{formatCurrency(stats.byType?.federal_income?.amount || 0)}
+						</div>
 						<Text variant="body2" className="text-blue-600">
 							Federal income tax
 						</Text>
@@ -55,7 +145,9 @@ export default function TaxesPage() {
 						<Icon icon="solar:buildings-bold-duotone" size={20} className="text-green-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-green-600">$1,200</div>
+						<div className="text-2xl font-bold text-green-600">
+							{formatCurrency(stats.byType?.state_income?.amount || 0)}
+						</div>
 						<Text variant="body2" className="text-green-600">
 							State income tax
 						</Text>
@@ -68,13 +160,60 @@ export default function TaxesPage() {
 						<Icon icon="solar:users-group-rounded-bold-duotone" size={20} className="text-purple-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-purple-600">$800</div>
+						<div className="text-2xl font-bold text-purple-600">
+							{formatCurrency(stats.byType?.social_security?.amount || 0)}
+						</div>
 						<Text variant="body2" className="text-purple-600">
 							SS & Medicare
 						</Text>
 					</CardContent>
 				</Card>
 			</div>
+
+			{/* Filters */}
+			<Card>
+				<CardContent className="pt-6">
+					<div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+						<Input
+							placeholder="Search taxes..."
+							value={filters.search}
+							onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+						/>
+						<Select value={filters.taxType || "all"} onValueChange={(value) => setFilters({ ...filters, taxType: value === "all" ? "" : value })}>
+							<SelectTrigger>
+								<SelectValue placeholder="All Types" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Types</SelectItem>
+								<SelectItem value="federal_income">Federal Income</SelectItem>
+								<SelectItem value="state_income">State Income</SelectItem>
+								<SelectItem value="social_security">Social Security</SelectItem>
+								<SelectItem value="medicare">Medicare</SelectItem>
+								<SelectItem value="futa">FUTA</SelectItem>
+								<SelectItem value="suta">SUTA</SelectItem>
+								<SelectItem value="other">Other</SelectItem>
+							</SelectContent>
+						</Select>
+						<Input
+							placeholder="Tax Period (e.g., 2024-01)"
+							value={filters.taxPeriod}
+							onChange={(e) => setFilters({ ...filters, taxPeriod: e.target.value })}
+						/>
+						<Select value={filters.status || "all"} onValueChange={(value) => setFilters({ ...filters, status: value === "all" ? "" : value })}>
+							<SelectTrigger>
+								<SelectValue placeholder="All Statuses" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Statuses</SelectItem>
+								<SelectItem value="pending">Pending</SelectItem>
+								<SelectItem value="paid">Paid</SelectItem>
+								<SelectItem value="overdue">Overdue</SelectItem>
+								<SelectItem value="filed">Filed</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+				</CardContent>
+			</Card>
 
 			{/* Tax Breakdown */}
 			<Card>
@@ -85,108 +224,62 @@ export default function TaxesPage() {
 					</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<div className="space-y-4">
-						{[
-							{ name: 'Federal Income Tax', amount: 3200, percentage: 7.1, status: 'paid' },
-							{ name: 'State Income Tax', amount: 1200, percentage: 2.7, status: 'paid' },
-							{ name: 'Social Security (6.2%)', amount: 1800, percentage: 4.0, status: 'paid' },
-							{ name: 'Medicare (1.45%)', amount: 300, percentage: 0.7, status: 'paid' },
-							{ name: 'Additional Medicare (0.9%)', amount: 150, percentage: 0.3, status: 'paid' },
-							{ name: 'Unemployment Tax (FUTA)', amount: 200, percentage: 0.4, status: 'pending' },
-							{ name: 'State Unemployment (SUTA)', amount: 450, percentage: 1.0, status: 'pending' },
-						].map((tax, index) => (
-							<div key={index} className="flex items-center justify-between p-4 border rounded-lg">
-								<div className="flex items-center gap-4">
-									<div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
-										<Icon icon="solar:receipt-bold-duotone" size={20} className="text-red-600" />
-									</div>
-									<div>
-										<Text className="font-semibold">{tax.name}</Text>
-										<Text variant="body2" className="text-gray-500">
-											{tax.percentage}% of gross payroll
-										</Text>
-									</div>
-								</div>
-								<div className="flex items-center gap-4">
-									<div className="text-right">
-										<Text className="font-semibold text-red-600">${tax.amount.toLocaleString()}</Text>
-										<Text variant="body2" className="text-gray-500">
-											Monthly amount
-										</Text>
-									</div>
-									<Badge variant={tax.status === 'paid' ? "default" : "secondary"}>
-										{tax.status === 'paid' ? "Paid" : "Pending"}
-									</Badge>
-									<Button variant="outline" size="sm">
-										<Icon icon="solar:eye-bold-duotone" size={16} />
-									</Button>
-								</div>
-							</div>
-						))}
-					</div>
-				</CardContent>
-			</Card>
-
-			{/* Tax Compliance */}
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Icon icon="solar:shield-check-bold-duotone" size={20} />
-						Tax Compliance
-					</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-						<div className="space-y-4">
-							<Text className="font-semibold">Filing Status</Text>
-							<div className="space-y-3">
-								{[
-									{ form: 'Form 941 (Quarterly)', status: 'filed', due: '2024-04-30', color: 'green' },
-									{ form: 'Form 940 (Annual)', status: 'filed', due: '2024-01-31', color: 'green' },
-									{ form: 'State Tax Return', status: 'pending', due: '2024-05-15', color: 'orange' },
-									{ form: 'W-2 Forms', status: 'filed', due: '2024-01-31', color: 'green' },
-								].map((filing, index) => (
-									<div key={index} className="flex justify-between items-center p-3 border rounded-lg">
-										<div>
-											<Text className="font-semibold">{filing.form}</Text>
-											<Text variant="body2" className="text-gray-500">
-												Due: {new Date(filing.due).toLocaleDateString()}
-											</Text>
-										</div>
-										<Badge variant={filing.color === 'green' ? "default" : "secondary"}>
-											{filing.status}
-										</Badge>
-									</div>
-								))}
-							</div>
+					{isLoading ? (
+						<div className="text-center py-8">
+							<Text>Loading taxes...</Text>
 						</div>
-						
-						<div className="space-y-4">
-							<Text className="font-semibold">Tax Year Summary</Text>
-							<div className="space-y-3">
-								{[
-									{ year: '2024', total: 52000, paid: 15600, remaining: 36400 },
-									{ year: '2023', total: 48500, paid: 48500, remaining: 0 },
-									{ year: '2022', total: 42000, paid: 42000, remaining: 0 },
-								].map((year, index) => (
-									<div key={index} className="flex justify-between items-center p-3 border rounded-lg">
-										<div>
-											<Text className="font-semibold">{year.year}</Text>
-											<Text variant="body2" className="text-gray-500">
-												Total: ${year.total.toLocaleString()}
-											</Text>
-										</div>
-										<div className="text-right">
-											<Text className="font-semibold text-green-600">${year.paid.toLocaleString()}</Text>
-											<Text variant="body2" className="text-gray-500">
-												Paid
-											</Text>
-										</div>
-									</div>
-								))}
-							</div>
+					) : taxes.length === 0 ? (
+						<div className="text-center py-8">
+							<Text className="text-gray-500">No tax records found</Text>
 						</div>
-					</div>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Tax ID</TableHead>
+									<TableHead>Tax Name</TableHead>
+									<TableHead>Type</TableHead>
+									<TableHead>Period</TableHead>
+									<TableHead>Due Date</TableHead>
+									<TableHead>Amount</TableHead>
+									<TableHead>Percentage</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Filing Status</TableHead>
+									<TableHead>Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{taxes.map((tax) => (
+									<TableRow key={tax.id}>
+										<TableCell className="font-medium">{tax.taxId}</TableCell>
+										<TableCell className="font-medium">{tax.taxName}</TableCell>
+										<TableCell>
+											<Badge variant="outline">{tax.taxType.replace("_", " ")}</Badge>
+										</TableCell>
+										<TableCell>{tax.taxPeriod}</TableCell>
+										<TableCell>{new Date(tax.dueDate).toLocaleDateString()}</TableCell>
+										<TableCell className="font-semibold text-red-600">{formatCurrency(tax.amount)}</TableCell>
+										<TableCell>{tax.percentage ? `${tax.percentage}%` : "N/A"}</TableCell>
+										<TableCell>
+											<Badge variant={getStatusColor(tax.status) as any}>
+												{tax.status}
+											</Badge>
+										</TableCell>
+										<TableCell>
+											<Badge variant={getFilingStatusColor(tax.filingStatus) as any}>
+												{tax.filingStatus.replace("_", " ")}
+											</Badge>
+										</TableCell>
+										<TableCell>
+											<Button variant="outline" size="sm">
+												<Icon icon="solar:eye-bold-duotone" size={16} />
+											</Button>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					)}
 				</CardContent>
 			</Card>
 		</div>

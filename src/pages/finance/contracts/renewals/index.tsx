@@ -1,10 +1,64 @@
+import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { Button } from "@/ui/button";
 import { Badge } from "@/ui/badge";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
+import { toast } from "sonner";
+import contractService, { type Contract } from "@/api/services/contractService";
 
 export default function ContractRenewalsPage() {
+	const [contracts, setContracts] = useState<Contract[]>([]);
+	const [isLoading, setIsLoading] = useState(false);
+
+	useEffect(() => {
+		void loadContracts();
+	}, []);
+
+	const loadContracts = async () => {
+		try {
+			setIsLoading(true);
+			const data = await contractService.getContracts();
+			setContracts(data);
+		} catch (error: any) {
+			console.error("Error loading contract renewals:", error);
+			toast.error(error.message || "Failed to load contract renewals");
+			setContracts([]);
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const stats = useMemo(() => {
+		const expiringSoon = contracts.filter((c) => {
+			if (!c.endDate) return false;
+			const end = new Date(c.endDate).getTime();
+			const now = Date.now();
+			const days = (end - now) / (1000 * 60 * 60 * 24);
+			return days >= 0 && days <= 30;
+		});
+
+		const thisQuarter = contracts.filter((c) => {
+			if (!c.endDate) return false;
+			const end = new Date(c.endDate);
+			const now = new Date();
+			const currentQuarter = Math.floor(now.getMonth() / 3);
+			const endQuarter = Math.floor(end.getMonth() / 3);
+			return end.getFullYear() === now.getFullYear() && endQuarter === currentQuarter;
+		});
+
+		const renewed = contracts.filter((c) => c.renewalStatus === "renewed");
+		const atRiskValue = expiringSoon.reduce((sum, c) => sum + (c.totalValue || 0), 0);
+
+		return {
+			expiringSoon: expiringSoon.length,
+			thisQuarter: thisQuarter.length,
+			renewed: renewed.length,
+			atRiskValue,
+			expiringList: expiringSoon,
+		};
+	}, [contracts]);
+
 	return (
 		<div className="space-y-6">
 			{/* Header */}
@@ -29,7 +83,9 @@ export default function ContractRenewalsPage() {
 						<Icon icon="solar:exclamation-circle-bold-duotone" size={20} className="text-orange-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-orange-600">3</div>
+						<div className="text-2xl font-bold text-orange-600">
+							{isLoading ? "..." : stats.expiringSoon}
+						</div>
 						<Text variant="body2" className="text-orange-600">
 							Next 30 days
 						</Text>
@@ -42,7 +98,9 @@ export default function ContractRenewalsPage() {
 						<Icon icon="solar:calendar-bold-duotone" size={20} className="text-blue-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-blue-600">5</div>
+						<div className="text-2xl font-bold text-blue-600">
+							{isLoading ? "..." : stats.thisQuarter}
+						</div>
 						<Text variant="body2" className="text-blue-600">
 							Contracts expiring
 						</Text>
@@ -55,9 +113,11 @@ export default function ContractRenewalsPage() {
 						<Icon icon="solar:check-circle-bold-duotone" size={20} className="text-green-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-green-600">2</div>
+						<div className="text-2xl font-bold text-green-600">
+							{isLoading ? "..." : stats.renewed}
+						</div>
 						<Text variant="body2" className="text-green-600">
-							This month
+							Renewed
 						</Text>
 					</CardContent>
 				</Card>
@@ -68,7 +128,9 @@ export default function ContractRenewalsPage() {
 						<Icon icon="solar:wallet-money-bold-duotone" size={20} className="text-purple-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-purple-600">$180,000</div>
+						<div className="text-2xl font-bold text-purple-600">
+							{isLoading ? "..." : `$${stats.atRiskValue.toLocaleString()}`}
+						</div>
 						<Text variant="body2" className="text-purple-600">
 							At risk
 						</Text>
@@ -84,40 +146,82 @@ export default function ContractRenewalsPage() {
 						Expiring Contracts
 					</CardTitle>
 				</CardHeader>
-				<CardContent>
-					<div className="space-y-4">
-						{[1, 2, 3, 4, 5].map((item) => {
-							const daysLeft = Math.floor(Math.random() * 60) + 1;
-							const contractValue = Math.random() * 50000 + 10000;
-							const isUrgent = daysLeft <= 30;
-							const isCritical = daysLeft <= 7;
-							
-							return (
-								<div key={item} className="flex items-center justify-between p-4 border rounded-lg">
+					<CardContent>
+						{isLoading ? (
+							<div className="flex items-center justify-center py-8">
+								<Icon
+									icon="solar:loading-circle-bold-duotone"
+									size={32}
+									className="animate-spin text-primary"
+								/>
+								<Text className="ml-3">Loading renewals...</Text>
+							</div>
+						) : stats.expiringList.length === 0 ? (
+							<div className="flex items-center justify-center py-8">
+								<Text className="text-muted-foreground">
+									No expiring contracts found
+								</Text>
+							</div>
+						) : (
+							<div className="space-y-4">
+								{stats.expiringList.map((contract) => {
+									const end = new Date(contract.endDate).getTime();
+									const now = Date.now();
+									const daysLeft = Math.round(
+										(end - now) / (1000 * 60 * 60 * 24),
+									);
+									const value = contract.totalValue || 0;
+									const isUrgent = daysLeft <= 30;
+									const isCritical = daysLeft <= 7;
+
+									return (
+										<div
+											key={contract.id || contract.contract_id}
+											className="flex items-center justify-between p-4 border rounded-lg"
+										>
 									<div className="flex items-center gap-4">
 										<div className={`w-10 h-10 rounded-lg flex items-center justify-center ${isCritical ? 'bg-red-100' : isUrgent ? 'bg-orange-100' : 'bg-blue-100'}`}>
 											<Icon icon={isCritical ? "solar:exclamation-circle-bold-duotone" : "solar:clock-circle-bold-duotone"} size={20} className={isCritical ? "text-red-600" : isUrgent ? "text-orange-600" : "text-blue-600"} />
 										</div>
 										<div>
-											<Text className="font-semibold">Contract #{item.toString().padStart(3, '0')}</Text>
-											<Text variant="body2" className="text-gray-500">
-												Client: ABC Corporation {item}
+											<Text className="font-semibold">
+												{contract.title || contract.contract_id}
 											</Text>
 											<Text variant="body2" className="text-gray-500">
-												Value: ${contractValue.toFixed(0)} • Expires: {new Date(Date.now() + daysLeft * 24 * 60 * 60 * 1000).toLocaleDateString()}
+												Client: {contract.clientName}
+											</Text>
+											<Text variant="body2" className="text-gray-500">
+												Value: ${value.toLocaleString()} • Expires:{" "}
+												{new Date(contract.endDate).toLocaleDateString()}
 											</Text>
 										</div>
 									</div>
 									<div className="flex items-center gap-4">
 										<div className="text-right">
-											<Text className={`font-semibold ${isCritical ? 'text-red-600' : isUrgent ? 'text-orange-600' : 'text-gray-900'}`}>
+											<Text
+												className={`font-semibold ${
+													isCritical
+														? "text-red-600"
+														: isUrgent
+														? "text-orange-600"
+														: "text-gray-900"
+												}`}
+											>
 												{daysLeft} days left
 											</Text>
 											<Text variant="body2" className="text-gray-500">
-												${contractValue.toFixed(0)} at risk
+												${value.toLocaleString()} at risk
 											</Text>
 										</div>
-										<Badge variant={isCritical ? "destructive" : isUrgent ? "secondary" : "default"}>
+										<Badge
+											variant={
+												isCritical
+													? "destructive"
+													: isUrgent
+													? "secondary"
+													: "default"
+											}
+										>
 											{isCritical ? "Critical" : isUrgent ? "Urgent" : "Normal"}
 										</Badge>
 										<div className="flex gap-2">
@@ -133,6 +237,7 @@ export default function ContractRenewalsPage() {
 							);
 						})}
 					</div>
+						)}
 				</CardContent>
 			</Card>
 

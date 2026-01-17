@@ -321,11 +321,12 @@ export default function Documents() {
 	};
 
 	const handleViewDocument = (doc: Document) => {
-		if (doc.fileData) {
+		const documentId = doc.id || doc.dbId;
+		if (documentId) {
 			// Navigate to document viewer page
-			navigate(`/projects/opportunities/document-viewer/${doc.id}`);
+			navigate(`/projects/documents/viewer/${documentId}`);
 		} else {
-			toast.error("Document file data not available");
+			toast.error("Document ID not available");
 		}
 	};
 

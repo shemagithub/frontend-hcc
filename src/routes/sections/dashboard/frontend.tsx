@@ -27,6 +27,7 @@ export function getFrontendDashboardRoutes(): RouteObject[] {
 			{ path: "timelines", element: Component("/pages/projects/timelines") },
 			{ path: "tasks", element: Component("/pages/projects/tasks") },
 			{ path: "documents", element: Component("/pages/projects/documents") },
+			{ path: "documents/viewer/:id", element: Component("/pages/projects/documents/viewer") },
 			{ path: ":id", element: Component("/pages/projects/[id]/index") },
 			],
 		},

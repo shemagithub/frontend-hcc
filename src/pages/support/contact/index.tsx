@@ -7,170 +7,28 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Text, Title } from "@/ui/typography";
 import { Avatar } from "@/ui/avatar";
-import { useState } from "react";
+import { Textarea } from "@/ui/textarea";
+import { useState, useEffect, useMemo } from "react";
+import { toast } from "sonner";
+import supportTicketService, { type SupportTicket } from "@/api/services/supportTicketService";
+import { useStaffInfo } from "@/store/staffStore";
+import { format } from "date-fns";
 
-// Mock data for support tickets
-const supportTickets = [
-	{
-		id: "TICKET-001",
-		title: "Unable to create new project",
-		description:
-			"I'm getting an error when trying to create a new project. The form keeps showing validation errors even though I've filled all required fields.",
-		status: "Open",
-		priority: "High",
-		category: "Technical Issue",
-		submittedBy: "John Smith",
-		submittedByEmail: "john.smith@company.com",
-		assignedTo: "Sarah Wilson",
-		assignedToAvatar: "/avatars/avatar-2.png",
-		createdAt: "2024-02-14 10:30 AM",
-		lastUpdated: "2024-02-14 11:15 AM",
-		attachments: ["error_screenshot.png", "project_form_data.json"],
-		messages: [
-			{
-				id: "1",
-				author: "John Smith",
-				authorType: "Customer",
-				message:
-					"I'm getting an error when trying to create a new project. The form keeps showing validation errors even though I've filled all required fields.",
-				timestamp: "2024-02-14 10:30 AM",
-			},
-			{
-				id: "2",
-				author: "Sarah Wilson",
-				authorType: "Support Agent",
-				message:
-					"Hi John, I can see the issue. It looks like there's a validation problem with the project form. Let me investigate this and get back to you shortly.",
-				timestamp: "2024-02-14 11:15 AM",
-			},
-		],
-	},
-	{
-		id: "TICKET-002",
-		title: "Integration with QuickBooks not working",
-		description: "The QuickBooks integration has stopped syncing data. Last successful sync was 3 days ago.",
-		status: "In Progress",
-		priority: "Medium",
-		category: "Integration Issue",
-		submittedBy: "Mike Johnson",
-		submittedByEmail: "mike.johnson@company.com",
-		assignedTo: "David Chen",
-		assignedToAvatar: "/avatars/avatar-3.png",
-		createdAt: "2024-02-13 02:15 PM",
-		lastUpdated: "2024-02-14 09:45 AM",
-		attachments: ["quickbooks_logs.txt"],
-		messages: [
-			{
-				id: "1",
-				author: "Mike Johnson",
-				authorType: "Customer",
-				message: "The QuickBooks integration has stopped syncing data. Last successful sync was 3 days ago.",
-				timestamp: "2024-02-13 02:15 PM",
-			},
-			{
-				id: "2",
-				author: "David Chen",
-				authorType: "Support Agent",
-				message:
-					"I've identified the issue. There's a problem with the API credentials. I'm working on fixing this now.",
-				timestamp: "2024-02-14 09:45 AM",
-			},
-		],
-	},
-	{
-		id: "TICKET-003",
-		title: "Request for additional user licenses",
-		description: "We need to add 5 more users to our team. Can you help us upgrade our plan?",
-		status: "Resolved",
-		priority: "Low",
-		category: "Billing Question",
-		submittedBy: "Lisa Brown",
-		submittedByEmail: "lisa.brown@company.com",
-		assignedTo: "Sarah Wilson",
-		assignedToAvatar: "/avatars/avatar-2.png",
-		createdAt: "2024-02-12 11:20 AM",
-		lastUpdated: "2024-02-13 03:30 PM",
-		attachments: [],
-		messages: [
-			{
-				id: "1",
-				author: "Lisa Brown",
-				authorType: "Customer",
-				message: "We need to add 5 more users to our team. Can you help us upgrade our plan?",
-				timestamp: "2024-02-12 11:20 AM",
-			},
-			{
-				id: "2",
-				author: "Sarah Wilson",
-				authorType: "Support Agent",
-				message:
-					"Hi Lisa, I've processed your request and upgraded your plan to include 5 additional user licenses. The changes will take effect immediately.",
-				timestamp: "2024-02-13 03:30 PM",
-			},
-		],
-	},
-	{
-		id: "TICKET-004",
-		title: "Report generation is very slow",
-		description:
-			"The financial reports are taking over 10 minutes to generate. This is affecting our workflow significantly.",
-		status: "Open",
-		priority: "High",
-		category: "Performance Issue",
-		submittedBy: "Robert Davis",
-		submittedByEmail: "robert.davis@company.com",
-		assignedTo: "Unassigned",
-		assignedToAvatar: null,
-		createdAt: "2024-02-14 08:45 AM",
-		lastUpdated: "2024-02-14 08:45 AM",
-		attachments: ["performance_logs.csv"],
-		messages: [
-			{
-				id: "1",
-				author: "Robert Davis",
-				authorType: "Customer",
-				message:
-					"The financial reports are taking over 10 minutes to generate. This is affecting our workflow significantly.",
-				timestamp: "2024-02-14 08:45 AM",
-			},
-		],
-	},
-	{
-		id: "TICKET-005",
-		title: "Feature request: Bulk import for projects",
-		description:
-			"It would be great to have a bulk import feature for projects. We often need to create multiple projects at once.",
-		status: "Under Review",
-		priority: "Low",
-		category: "Feature Request",
-		submittedBy: "Emily Wilson",
-		submittedByEmail: "emily.wilson@company.com",
-		assignedTo: "Product Team",
-		assignedToAvatar: "/avatars/avatar-4.png",
-		createdAt: "2024-02-11 04:20 PM",
-		lastUpdated: "2024-02-13 10:15 AM",
-		attachments: ["bulk_import_example.csv"],
-		messages: [
-			{
-				id: "1",
-				author: "Emily Wilson",
-				authorType: "Customer",
-				message:
-					"It would be great to have a bulk import feature for projects. We often need to create multiple projects at once.",
-				timestamp: "2024-02-11 04:20 PM",
-			},
-			{
-				id: "2",
-				author: "Product Team",
-				authorType: "Support Agent",
-				message:
-					"Thank you for the suggestion! This is a great idea and we're considering it for our next release. I'll keep you updated on the progress.",
-				timestamp: "2024-02-13 10:15 AM",
-			},
-		],
-	},
-];
+// Support ticket categories and statuses
+const ticketCategories = [
+	"All Categories",
+	"Technical Issue",
+	"Integration Issue",
+	"Billing Question",
+	"Performance Issue",
+	"Feature Request",
+	"General Question",
+] as const;
 
+const ticketStatuses = ["All Status", "open", "in_progress", "under_review", "resolved", "closed"] as const;
+const ticketPriorities = ["All Priorities", "low", "medium", "high", "urgent"] as const;
+
+// Mock data for support agents (can be replaced with backend later)
 const supportAgents = [
 	{
 		id: "1",
@@ -204,19 +62,8 @@ const supportAgents = [
 	},
 ];
 
-const ticketCategories = [
-	"All Categories",
-	"Technical Issue",
-	"Integration Issue",
-	"Billing Question",
-	"Performance Issue",
-	"Feature Request",
-	"General Question",
-];
-const ticketStatuses = ["All Status", "Open", "In Progress", "Under Review", "Resolved", "Closed"];
-const ticketPriorities = ["All Priorities", "Low", "Medium", "High", "Urgent"];
-
 export default function ContactSupport() {
+	const staffInfo = useStaffInfo();
 	const [activeTab, setActiveTab] = useState("tickets");
 	const [searchTerm, setSearchTerm] = useState("");
 	const [categoryFilter, setCategoryFilter] = useState("All Categories");
@@ -225,51 +72,211 @@ export default function ContactSupport() {
 	const [showCreateTicket, setShowCreateTicket] = useState(false);
 	const [showTicketDetails, setShowTicketDetails] = useState<string | null>(null);
 	const [showLiveChat, setShowLiveChat] = useState(false);
+	const [isLoading, setIsLoading] = useState(true);
+	const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+	const [ticketStats, setTicketStats] = useState({ total: 0, open: 0, resolved: 0, inProgress: 0 });
+	const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
+	const [newMessage, setNewMessage] = useState("");
+	const [isSubmitting, setIsSubmitting] = useState(false);
+
+	// Form state for creating ticket
+	const [ticketForm, setTicketForm] = useState({
+		title: "",
+		description: "",
+		category: "Technical Issue" as SupportTicket['category'],
+		priority: "medium" as SupportTicket['priority'],
+		attachments: [] as string[],
+	});
+
+	useEffect(() => {
+		loadTickets();
+		loadStats();
+	}, [categoryFilter, statusFilter, priorityFilter]);
+
+	const loadTickets = async () => {
+		try {
+			setIsLoading(true);
+			const filters: any = {};
+			
+			if (categoryFilter !== "All Categories") {
+				filters.category = categoryFilter;
+			}
+			if (statusFilter !== "All Status") {
+				filters.status = statusFilter.toLowerCase().replace(' ', '_');
+			}
+			if (priorityFilter !== "All Priorities") {
+				filters.priority = priorityFilter.toLowerCase();
+			}
+			if (searchTerm) {
+				filters.search = searchTerm;
+			}
+
+			const response = await supportTicketService.getSupportTickets({ ...filters, limit: 1000 });
+			if (response.success) {
+				setSupportTickets(response.data || []);
+			}
+		} catch (error: any) {
+			console.error("Error loading tickets:", error);
+			toast.error(error.message || "Failed to load support tickets");
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const loadStats = async () => {
+		try {
+			const response = await supportTicketService.getTicketStats();
+			if (response.success) {
+				setTicketStats(response.data);
+			}
+		} catch (error: any) {
+			console.error("Error loading stats:", error);
+		}
+	};
+
+	const handleCreateTicket = async () => {
+		if (!ticketForm.title || !ticketForm.description || !ticketForm.category) {
+			toast.error("Please fill in all required fields");
+			return;
+		}
+
+		try {
+			setIsSubmitting(true);
+			const response = await supportTicketService.createSupportTicket({
+				title: ticketForm.title,
+				description: ticketForm.description,
+				category: ticketForm.category,
+				priority: ticketForm.priority,
+				attachments: ticketForm.attachments,
+			});
+
+			if (response.success) {
+				toast.success("Support ticket created successfully");
+				setShowCreateTicket(false);
+				setTicketForm({
+					title: "",
+					description: "",
+					category: "Technical Issue",
+					priority: "medium",
+					attachments: [],
+				});
+				loadTickets();
+				loadStats();
+			}
+		} catch (error: any) {
+			console.error("Error creating ticket:", error);
+			toast.error(error.message || "Failed to create support ticket");
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
+	const handleAddMessage = async () => {
+		if (!newMessage.trim() || !selectedTicket) return;
+
+		try {
+			setIsSubmitting(true);
+			const idToUse = selectedTicket.dbId || selectedTicket.id;
+			await supportTicketService.addTicketMessage(idToUse, newMessage);
+			toast.success("Message added successfully");
+			setNewMessage("");
+			// Reload ticket details
+			const response = await supportTicketService.getSupportTicketById(idToUse);
+			if (response.success) {
+				setSelectedTicket(response.data);
+			}
+			loadTickets();
+		} catch (error: any) {
+			console.error("Error adding message:", error);
+			toast.error(error.message || "Failed to add message");
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
+	const handleViewTicket = async (ticketId: string | number) => {
+		try {
+			const response = await supportTicketService.getSupportTicketById(ticketId);
+			if (response.success) {
+				setSelectedTicket(response.data);
+				setShowTicketDetails(ticketId.toString());
+			}
+		} catch (error: any) {
+			console.error("Error loading ticket:", error);
+			toast.error(error.message || "Failed to load ticket details");
+		}
+	};
+
+	const handleUpdateStatus = async (ticketId: string | number, status: SupportTicket['status']) => {
+		try {
+			const idToUse = typeof ticketId === 'string' ? parseInt(ticketId) : ticketId;
+			await supportTicketService.updateSupportTicket(idToUse, { status });
+			toast.success("Ticket status updated");
+			loadTickets();
+			loadStats();
+			if (selectedTicket && (selectedTicket.dbId === idToUse || selectedTicket.id === ticketId.toString())) {
+				const response = await supportTicketService.getSupportTicketById(idToUse);
+				if (response.success) {
+					setSelectedTicket(response.data);
+				}
+			}
+		} catch (error: any) {
+			console.error("Error updating ticket:", error);
+			toast.error(error.message || "Failed to update ticket");
+		}
+	};
 
 	// Filter tickets
-	const filteredTickets = supportTickets.filter((ticket) => {
-		const matchesSearch =
-			ticket.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			ticket.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			ticket.submittedBy.toLowerCase().includes(searchTerm.toLowerCase());
+	const filteredTickets = useMemo(() => {
+		return supportTickets.filter((ticket) => {
+			const matchesSearch =
+				!searchTerm ||
+				ticket.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+				ticket.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+				(ticket.submittedByName || '').toLowerCase().includes(searchTerm.toLowerCase());
 
-		const matchesCategory = categoryFilter === "All Categories" || ticket.category === categoryFilter;
-		const matchesStatus = statusFilter === "All Status" || ticket.status === statusFilter;
-		const matchesPriority = priorityFilter === "All Priorities" || ticket.priority === priorityFilter;
-
-		return matchesSearch && matchesCategory && matchesStatus && matchesPriority;
-	});
+			return matchesSearch;
+		});
+	}, [supportTickets, searchTerm]);
 
 	const getStatusColor = (status: string) => {
 		switch (status) {
-			case "Open":
+			case "open":
 				return "bg-red-100 text-red-800";
-			case "In Progress":
+			case "in_progress":
 				return "bg-blue-100 text-blue-800";
-			case "Under Review":
+			case "under_review":
 				return "bg-yellow-100 text-yellow-800";
-			case "Resolved":
+			case "resolved":
 				return "bg-green-100 text-green-800";
-			case "Closed":
+			case "closed":
 				return "bg-gray-100 text-gray-800";
 			default:
 				return "bg-gray-100 text-gray-800";
 		}
 	};
 
+	const getStatusLabel = (status: string) => {
+		return status.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+	};
+
 	const getPriorityColor = (priority: string) => {
 		switch (priority) {
-			case "Urgent":
+			case "urgent":
 				return "bg-red-100 text-red-800";
-			case "High":
+			case "high":
 				return "bg-orange-100 text-orange-800";
-			case "Medium":
+			case "medium":
 				return "bg-yellow-100 text-yellow-800";
-			case "Low":
+			case "low":
 				return "bg-green-100 text-green-800";
 			default:
 				return "bg-gray-100 text-gray-800";
 		}
+	};
+
+	const getPriorityLabel = (priority: string) => {
+		return priority.charAt(0).toUpperCase() + priority.slice(1);
 	};
 
 	const getAgentStatusColor = (status: string) => {
@@ -316,7 +323,7 @@ export default function ContactSupport() {
 						<div className="flex items-center gap-3">
 							<Icon icon="solar:ticket-bold-duotone" size={24} className="text-blue-600" />
 							<div>
-								<Text className="text-2xl font-bold">{supportTickets.length}</Text>
+								<Text className="text-2xl font-bold">{ticketStats.total}</Text>
 								<Text className="text-sm text-muted-foreground">Total Tickets</Text>
 							</div>
 						</div>
@@ -327,7 +334,7 @@ export default function ContactSupport() {
 						<div className="flex items-center gap-3">
 							<Icon icon="solar:clock-circle-bold-duotone" size={24} className="text-orange-600" />
 							<div>
-								<Text className="text-2xl font-bold">{supportTickets.filter((t) => t.status === "Open").length}</Text>
+								<Text className="text-2xl font-bold">{ticketStats.open}</Text>
 								<Text className="text-sm text-muted-foreground">Open Tickets</Text>
 							</div>
 						</div>
@@ -338,9 +345,7 @@ export default function ContactSupport() {
 						<div className="flex items-center gap-3">
 							<Icon icon="solar:check-circle-bold-duotone" size={24} className="text-green-600" />
 							<div>
-								<Text className="text-2xl font-bold">
-									{supportTickets.filter((t) => t.status === "Resolved").length}
-								</Text>
+								<Text className="text-2xl font-bold">{ticketStats.resolved}</Text>
 								<Text className="text-sm text-muted-foreground">Resolved</Text>
 							</div>
 						</div>
@@ -349,10 +354,10 @@ export default function ContactSupport() {
 				<Card>
 					<CardContent className="p-4">
 						<div className="flex items-center gap-3">
-							<Icon icon="solar:users-group-rounded-bold-duotone" size={24} className="text-purple-600" />
+							<Icon icon="solar:play-circle-bold-duotone" size={24} className="text-purple-600" />
 							<div>
-								<Text className="text-2xl font-bold">{supportAgents.filter((a) => a.status === "Online").length}</Text>
-								<Text className="text-sm text-muted-foreground">Agents Online</Text>
+								<Text className="text-2xl font-bold">{ticketStats.inProgress}</Text>
+								<Text className="text-sm text-muted-foreground">In Progress</Text>
 							</div>
 						</div>
 					</CardContent>
@@ -442,79 +447,88 @@ export default function ContactSupport() {
 					</CardHeader>
 					<CardContent>
 						<div className="overflow-x-auto">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Ticket ID</TableHead>
-										<TableHead>Title</TableHead>
-										<TableHead>Category</TableHead>
-										<TableHead>Status</TableHead>
-										<TableHead>Priority</TableHead>
-										<TableHead>Assigned To</TableHead>
-										<TableHead>Created</TableHead>
-										<TableHead>Actions</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{filteredTickets.map((ticket) => (
-										<TableRow key={ticket.id}>
-											<TableCell>
-												<Text className="font-mono text-sm">{ticket.id}</Text>
-											</TableCell>
-											<TableCell>
-												<div>
-													<Text className="font-semibold">{ticket.title}</Text>
-													<Text variant="body2" className="text-muted-foreground line-clamp-1">
-														{ticket.description}
-													</Text>
-												</div>
-											</TableCell>
-											<TableCell>
-												<Badge className="bg-blue-100 text-blue-800">{ticket.category}</Badge>
-											</TableCell>
-											<TableCell>
-												<Badge className={getStatusColor(ticket.status)}>{ticket.status}</Badge>
-											</TableCell>
-											<TableCell>
-												<Badge className={getPriorityColor(ticket.priority)}>{ticket.priority}</Badge>
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-2">
-													{ticket.assignedToAvatar && (
-														<Avatar className="h-6 w-6">
-															<img src={ticket.assignedToAvatar} alt={ticket.assignedTo} />
-														</Avatar>
-													)}
-													<Text className="text-sm">{ticket.assignedTo}</Text>
-												</div>
-											</TableCell>
-											<TableCell>
-												<Text variant="body2" className="text-muted-foreground">
-													{ticket.createdAt}
-												</Text>
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-2">
-													<Button
-														variant="ghost"
-														size="sm"
-														title="View Details"
-														onClick={() => setShowTicketDetails(ticket.id)}
-													>
-														<Icon icon="solar:eye-bold-duotone" size={16} />
-													</Button>
-													<Button variant="ghost" size="sm" title="Add Comment">
-														<Icon icon="solar:chat-round-bold-duotone" size={16} />
-													</Button>
-													<Button variant="ghost" size="sm" title="Update Status">
-														<Icon icon="solar:pen-bold-duotone" size={16} />
-													</Button>
-												</div>
-											</TableCell>
+							{isLoading ? (
+								<div className="text-center py-8">
+									<Text className="text-muted-foreground">Loading tickets...</Text>
+								</div>
+							) : filteredTickets.length === 0 ? (
+								<div className="text-center py-8">
+									<Text className="text-muted-foreground">No tickets found</Text>
+								</div>
+							) : (
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Ticket ID</TableHead>
+											<TableHead>Title</TableHead>
+											<TableHead>Category</TableHead>
+											<TableHead>Status</TableHead>
+											<TableHead>Priority</TableHead>
+											<TableHead>Assigned To</TableHead>
+											<TableHead>Created</TableHead>
+											<TableHead>Actions</TableHead>
 										</TableRow>
-									))}
-								</TableBody>
-							</Table>
+									</TableHeader>
+									<TableBody>
+										{filteredTickets.map((ticket) => (
+											<TableRow key={ticket.id || ticket.dbId}>
+												<TableCell>
+													<Text className="font-mono text-sm">{ticket.id}</Text>
+												</TableCell>
+												<TableCell>
+													<div>
+														<Text className="font-semibold">{ticket.title}</Text>
+														<Text variant="body2" className="text-muted-foreground line-clamp-1">
+															{ticket.description}
+														</Text>
+													</div>
+												</TableCell>
+												<TableCell>
+													<Badge className="bg-blue-100 text-blue-800">{ticket.category}</Badge>
+												</TableCell>
+												<TableCell>
+													<Badge className={getStatusColor(ticket.status)}>{getStatusLabel(ticket.status)}</Badge>
+												</TableCell>
+												<TableCell>
+													<Badge className={getPriorityColor(ticket.priority)}>{getPriorityLabel(ticket.priority)}</Badge>
+												</TableCell>
+												<TableCell>
+													<div className="flex items-center gap-2">
+														{ticket.assignedToName && (
+															<>
+																<Avatar className="h-6 w-6">
+																	<Text className="text-xs">{ticket.assignedToName.charAt(0)}</Text>
+																</Avatar>
+																<Text className="text-sm">{ticket.assignedToName}</Text>
+															</>
+														)}
+														{!ticket.assignedToName && (
+															<Text className="text-sm text-muted-foreground">Unassigned</Text>
+														)}
+													</div>
+												</TableCell>
+												<TableCell>
+													<Text variant="body2" className="text-muted-foreground">
+														{ticket.createdAt ? format(new Date(ticket.createdAt), 'MMM dd, yyyy HH:mm') : 'N/A'}
+													</Text>
+												</TableCell>
+												<TableCell>
+													<div className="flex items-center gap-2">
+														<Button
+															variant="ghost"
+															size="sm"
+															title="View Details"
+															onClick={() => handleViewTicket(ticket.id || ticket.dbId!)}
+														>
+															<Icon icon="solar:eye-bold-duotone" size={16} />
+														</Button>
+													</div>
+												</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
+							)}
 						</div>
 					</CardContent>
 				</Card>
@@ -590,11 +604,18 @@ export default function ContactSupport() {
 							<div className="space-y-4">
 								<div>
 									<Text className="font-medium mb-2">Subject *</Text>
-									<Input placeholder="Brief description of your issue" />
+									<Input 
+										placeholder="Brief description of your issue" 
+										value={ticketForm.title}
+										onChange={(e) => setTicketForm({ ...ticketForm, title: e.target.value })}
+									/>
 								</div>
 								<div>
 									<Text className="font-medium mb-2">Category *</Text>
-									<Select>
+									<Select 
+										value={ticketForm.category}
+										onValueChange={(value) => setTicketForm({ ...ticketForm, category: value as SupportTicket['category'] })}
+									>
 										<SelectTrigger>
 											<SelectValue placeholder="Select category" />
 										</SelectTrigger>
@@ -609,14 +630,17 @@ export default function ContactSupport() {
 								</div>
 								<div>
 									<Text className="font-medium mb-2">Priority *</Text>
-									<Select>
+									<Select 
+										value={ticketForm.priority}
+										onValueChange={(value) => setTicketForm({ ...ticketForm, priority: value as SupportTicket['priority'] })}
+									>
 										<SelectTrigger>
 											<SelectValue placeholder="Select priority" />
 										</SelectTrigger>
 										<SelectContent>
 											{ticketPriorities.slice(1).map((priority) => (
 												<SelectItem key={priority} value={priority}>
-													{priority}
+													{getPriorityLabel(priority)}
 												</SelectItem>
 											))}
 										</SelectContent>
@@ -624,23 +648,29 @@ export default function ContactSupport() {
 								</div>
 								<div>
 									<Text className="font-medium mb-2">Description *</Text>
-									<textarea
-										className="w-full h-32 p-3 border rounded-md resize-none"
+									<Textarea
+										className="w-full h-32 resize-none"
 										placeholder="Please provide detailed information about your issue..."
+										value={ticketForm.description}
+										onChange={(e) => setTicketForm({ ...ticketForm, description: e.target.value })}
 									/>
 								</div>
-								<div>
-									<Text className="font-medium mb-2">Attachments</Text>
-									<Input type="file" multiple />
-									<Text variant="body2" className="text-muted-foreground">
-										Upload screenshots, logs, or other relevant files
-									</Text>
-								</div>
 								<div className="flex justify-end gap-2">
-									<Button variant="outline" onClick={() => setShowCreateTicket(false)}>
+									<Button variant="outline" onClick={() => {
+										setShowCreateTicket(false);
+										setTicketForm({
+											title: "",
+											description: "",
+											category: "Technical Issue",
+											priority: "medium",
+											attachments: [],
+										});
+									}}>
 										Cancel
 									</Button>
-									<Button onClick={() => setShowCreateTicket(false)}>Submit Ticket</Button>
+									<Button onClick={handleCreateTicket} disabled={isSubmitting}>
+										{isSubmitting ? "Submitting..." : "Submit Ticket"}
+									</Button>
 								</div>
 							</div>
 						</CardContent>
@@ -654,105 +684,122 @@ export default function ContactSupport() {
 					<Card className="w-full max-w-4xl mx-4 max-h-[90vh] overflow-y-auto">
 						<CardHeader>
 							<CardTitle className="flex items-center justify-between">
-								{(() => {
-									const ticket = supportTickets.find((t) => t.id === showTicketDetails);
-									return ticket ? `${ticket.id} - ${ticket.title}` : "Ticket Details";
-								})()}
-								<Button variant="ghost" size="sm" onClick={() => setShowTicketDetails(null)}>
+								{selectedTicket ? `${selectedTicket.id} - ${selectedTicket.title}` : "Ticket Details"}
+								<Button variant="ghost" size="sm" onClick={() => {
+									setShowTicketDetails(null);
+									setSelectedTicket(null);
+									setNewMessage("");
+								}}>
 									<Icon icon="solar:close-circle-bold-duotone" size={20} />
 								</Button>
 							</CardTitle>
 						</CardHeader>
 						<CardContent>
-							{(() => {
-								const ticket = supportTickets.find((t) => t.id === showTicketDetails);
-								if (!ticket) return null;
-
-								return (
-									<div className="space-y-6">
-										{/* Ticket Info */}
-										<div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-											<div>
-												<Text className="font-medium mb-1">Status</Text>
-												<Badge className={getStatusColor(ticket.status)}>{ticket.status}</Badge>
-											</div>
-											<div>
-												<Text className="font-medium mb-1">Priority</Text>
-												<Badge className={getPriorityColor(ticket.priority)}>{ticket.priority}</Badge>
-											</div>
-											<div>
-												<Text className="font-medium mb-1">Category</Text>
-												<Badge className="bg-blue-100 text-blue-800">{ticket.category}</Badge>
-											</div>
-											<div>
-												<Text className="font-medium mb-1">Assigned To</Text>
-												<div className="flex items-center gap-2">
-													{ticket.assignedToAvatar && (
+							{selectedTicket ? (
+								<div className="space-y-6">
+									{/* Ticket Info */}
+									<div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+										<div>
+											<Text className="font-medium mb-1">Status</Text>
+											<Badge className={getStatusColor(selectedTicket.status)}>{getStatusLabel(selectedTicket.status)}</Badge>
+										</div>
+										<div>
+											<Text className="font-medium mb-1">Priority</Text>
+											<Badge className={getPriorityColor(selectedTicket.priority)}>{getPriorityLabel(selectedTicket.priority)}</Badge>
+										</div>
+										<div>
+											<Text className="font-medium mb-1">Category</Text>
+											<Badge className="bg-blue-100 text-blue-800">{selectedTicket.category}</Badge>
+										</div>
+										<div>
+											<Text className="font-medium mb-1">Assigned To</Text>
+											<div className="flex items-center gap-2">
+												{selectedTicket.assignedToName ? (
+													<>
 														<Avatar className="h-6 w-6">
-															<img src={ticket.assignedToAvatar} alt={ticket.assignedTo} />
+															<Text className="text-xs">{selectedTicket.assignedToName.charAt(0)}</Text>
 														</Avatar>
-													)}
-													<Text className="text-sm">{ticket.assignedTo}</Text>
-												</div>
-											</div>
-										</div>
-
-										{/* Description */}
-										<div>
-											<Text className="font-medium mb-2">Description</Text>
-											<Text className="text-muted-foreground">{ticket.description}</Text>
-										</div>
-
-										{/* Messages */}
-										<div>
-											<Text className="font-medium mb-3">Conversation</Text>
-											<div className="space-y-4">
-												{ticket.messages.map((message) => (
-													<div
-														key={message.id}
-														className={`p-4 rounded-lg ${message.authorType === "Customer" ? "bg-blue-50" : "bg-gray-50"}`}
-													>
-														<div className="flex items-center justify-between mb-2">
-															<Text className="font-semibold">{message.author}</Text>
-															<Text className="text-sm text-muted-foreground">{message.timestamp}</Text>
-														</div>
-														<Text className="text-muted-foreground">{message.message}</Text>
-													</div>
-												))}
-											</div>
-										</div>
-
-										{/* Attachments */}
-										{ticket.attachments.length > 0 && (
-											<div>
-												<Text className="font-medium mb-2">Attachments</Text>
-												<div className="flex flex-wrap gap-2">
-													{ticket.attachments.map((attachment, index) => (
-														<Badge key={index} className="bg-gray-100 text-gray-800">
-															<Icon icon="solar:document-bold-duotone" size={14} className="mr-1" />
-															{attachment}
-														</Badge>
-													))}
-												</div>
-											</div>
-										)}
-
-										{/* Add Comment */}
-										<div>
-											<Text className="font-medium mb-2">Add Comment</Text>
-											<textarea
-												className="w-full h-24 p-3 border rounded-md resize-none"
-												placeholder="Add a comment or update..."
-											/>
-											<div className="flex justify-end gap-2 mt-2">
-												<Button variant="outline" size="sm">
-													Add Comment
-												</Button>
+														<Text className="text-sm">{selectedTicket.assignedToName}</Text>
+													</>
+												) : (
+													<Text className="text-sm text-muted-foreground">Unassigned</Text>
+												)}
 											</div>
 										</div>
 									</div>
-								);
-							})()}
+
+									{/* Description */}
+									<div>
+										<Text className="font-medium mb-2">Description</Text>
+										<Text className="text-muted-foreground">{selectedTicket.description}</Text>
+									</div>
+
+									{/* Messages */}
+									<div>
+										<Text className="font-medium mb-3">Conversation</Text>
+										<div className="space-y-4">
+											{selectedTicket.messages && selectedTicket.messages.length > 0 ? (
+												selectedTicket.messages.map((message) => (
+													<div
+														key={message.id}
+														className={`p-4 rounded-lg ${message.authorType === "customer" ? "bg-blue-50" : "bg-gray-50"}`}
+													>
+														<div className="flex items-center justify-between mb-2">
+															<Text className="font-semibold">{message.authorName}</Text>
+															<Text className="text-sm text-muted-foreground">
+																{message.createdAt ? format(new Date(message.createdAt), 'MMM dd, yyyy HH:mm') : 'N/A'}
+															</Text>
+														</div>
+														<Text className="text-muted-foreground">{message.message}</Text>
+													</div>
+												))
+											) : (
+												<Text className="text-muted-foreground">No messages yet</Text>
+											)}
+										</div>
+									</div>
+
+									{/* Attachments */}
+									{selectedTicket.attachments && selectedTicket.attachments.length > 0 && (
+										<div>
+											<Text className="font-medium mb-2">Attachments</Text>
+											<div className="flex flex-wrap gap-2">
+												{selectedTicket.attachments.map((attachment, index) => (
+													<Badge key={index} className="bg-gray-100 text-gray-800">
+														<Icon icon="solar:document-bold-duotone" size={14} className="mr-1" />
+														{attachment}
+													</Badge>
+												))}
+											</div>
+										</div>
+									)}
+
+									{/* Add Comment */}
+									<div>
+										<Text className="font-medium mb-2">Add Comment</Text>
+										<Textarea
+											className="w-full h-24 resize-none"
+											placeholder="Add a comment or update..."
+											value={newMessage}
+											onChange={(e) => setNewMessage(e.target.value)}
+										/>
+										<div className="flex justify-end gap-2 mt-2">
+											<Button 
+												variant="outline" 
+												size="sm"
+												onClick={handleAddMessage}
+												disabled={!newMessage.trim() || isSubmitting}
+											>
+												{isSubmitting ? "Sending..." : "Add Comment"}
+											</Button>
+										</div>
+									</div>
+								</div>
+							) : (
+								<div className="text-center py-8">
+									<Text className="text-muted-foreground">Loading ticket details...</Text>
+								</div>
+							)}
 						</CardContent>
 					</Card>
 				</div>

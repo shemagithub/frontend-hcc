@@ -100,5 +100,5 @@ class APIClient {
 const apiClientInstance = new APIClient(apiClient);
 
 // Export both named and default exports for compatibility
-export { apiClient };
+export { apiClient, apiClientInstance };
 export default apiClientInstance;

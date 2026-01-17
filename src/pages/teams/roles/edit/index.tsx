@@ -8,7 +8,7 @@ import { Label } from "@/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Textarea } from "@/ui/textarea";
 import { toast } from "sonner";
-import { roleService, Role } from "@/api/services/roleService";
+import roleService, { type Role } from "@/api/services/roleService";
 
 interface EditRoleForm {
 	name: string;

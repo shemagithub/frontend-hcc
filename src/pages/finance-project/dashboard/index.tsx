@@ -9,44 +9,15 @@ import { useState, useEffect } from "react";
 import { Progress } from "@/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { ScrollArea } from "@/ui/scroll-area";
-
-// Mock data
-const mockProjects = [
-	{ id: 1, name: "WASAC Water Supply", department: "Water Resources", budget: 5000000, actual: 4250000, remaining: 750000, health: "On Track", progress: 65 },
-	{ id: 2, name: "RWB Infrastructure", department: "Water Resources", budget: 3500000, actual: 2800000, remaining: 700000, health: "On Track", progress: 45 },
-	{ id: 3, name: "REMA Impact Study", department: "Water Resources", budget: 2500000, actual: 2200000, remaining: 300000, health: "Warning", progress: 80 },
-];
-
-const expenseCategories = [
-	{ category: "Personnel", amount: 1200000, percentage: 35 },
-	{ category: "Transport & Fuel", amount: 450000, percentage: 13 },
-	{ category: "Field Activities", amount: 380000, percentage: 11 },
-	{ category: "Consultants", amount: 900000, percentage: 26 },
-	{ category: "Materials", amount: 420000, percentage: 12 },
-];
-
-const recentExpenses = [
-	{ id: 1, project: "WASAC Water Supply", category: "Personnel", amount: 125000, date: "2024-02-20", status: "Approved" },
-	{ id: 2, project: "RWB Infrastructure", category: "Transport & Fuel", amount: 45000, date: "2024-02-19", status: "Pending" },
-	{ id: 3, project: "REMA Impact Study", category: "Consultants", amount: 85000, date: "2024-02-18", status: "Approved" },
-];
-
-const pendingPayments = [
-	{ id: 1, project: "WASAC Water Supply", supplier: "Consultant ABC", amount: 125000, dueDate: "2024-02-25", status: "Approved" },
-	{ id: 2, project: "RWB Infrastructure", supplier: "Transport Co", amount: 45000, dueDate: "2024-02-22", status: "Pending Approval" },
-];
-
-const costByPhase = [
-	{ phase: "Feasibility", budget: 500000, actual: 480000, variance: -20000 },
-	{ phase: "Design", budget: 1500000, actual: 1420000, variance: -80000 },
-	{ phase: "ESIA", budget: 1200000, actual: 1350000, variance: 150000 },
-	{ phase: "Supervision", budget: 1800000, actual: 1950000, variance: 150000 },
-];
+import { toast } from "sonner";
+import financeProjectService, { type DashboardData } from "@/api/services/financeProjectService";
 
 export default function FinanceProjectDashboard() {
 	const staff = useStaffInfo();
 	const navigate = useNavigate();
 	const [staffInfo, setStaffInfo] = useState<any>(staff);
+	const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
+	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {
 		if (!staff || Object.keys(staff).length === 0) {
@@ -64,14 +35,48 @@ export default function FinanceProjectDashboard() {
 		}
 	}, [staff]);
 
-	const totalProjects = mockProjects.length;
-	const totalBudget = mockProjects.reduce((sum, p) => sum + p.budget, 0);
-	const totalActual = mockProjects.reduce((sum, p) => sum + p.actual, 0);
-	const costVariance = totalActual - totalBudget;
-	const costVariancePercent = ((costVariance / totalBudget) * 100).toFixed(1);
-	const transportFuelCost = expenseCategories.find(e => e.category === "Transport & Fuel")?.amount || 0;
-	const pendingPaymentsCount = pendingPayments.filter(p => p.status === "Pending Approval").length;
-	const unapprovedExpenses = recentExpenses.filter(e => e.status === "Pending").length;
+	useEffect(() => {
+		loadDashboardData();
+	}, []);
+
+	const loadDashboardData = async () => {
+		try {
+			setLoading(true);
+			const data = await financeProjectService.getDashboard();
+			setDashboardData(data);
+		} catch (error: any) {
+			console.error('Error loading dashboard data:', error);
+			toast.error(error.message || 'Failed to load dashboard data');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	if (loading) {
+		return (
+			<div className="flex items-center justify-center h-64">
+				<Text>Loading dashboard...</Text>
+			</div>
+		);
+	}
+
+	if (!dashboardData) {
+		return (
+			<div className="flex items-center justify-center h-64">
+				<Text>No data available</Text>
+			</div>
+		);
+	}
+
+	const { projects, expenseCategories, recentExpenses, pendingPayments, costByPhase, stats } = dashboardData;
+	const totalProjects = stats.totalProjects;
+	const totalBudget = stats.totalBudget;
+	const totalActual = stats.totalActual;
+	const costVariance = stats.costVariance;
+	const costVariancePercent = stats.costVariancePercent;
+	const transportFuelCost = stats.transportFuelCost;
+	const pendingPaymentsCount = stats.pendingPaymentsCount;
+	const unapprovedExpenses = stats.unapprovedExpenses;
 
 	return (
 		<div className="space-y-6">
@@ -182,7 +187,7 @@ export default function FinanceProjectDashboard() {
 					</CardHeader>
 					<CardContent>
 						<div className="space-y-4">
-							{mockProjects.map((project) => {
+							{projects.slice(0, 5).map((project) => {
 								const spentPercent = (project.actual / project.budget) * 100;
 								return (
 									<div key={project.id} className="p-4 rounded-lg border">
@@ -363,7 +368,7 @@ export default function FinanceProjectDashboard() {
 						<Icon icon="solar:check-circle-bold-duotone" size={20} className="text-yellow-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-yellow-600">3</div>
+						<div className="text-2xl font-bold text-yellow-600">{pendingPaymentsCount + unapprovedExpenses}</div>
 						<Text variant="body2" className="text-muted-foreground">
 							Pending decisions
 						</Text>

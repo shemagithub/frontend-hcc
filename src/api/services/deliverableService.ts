@@ -37,6 +37,9 @@ export interface CreateDeliverableRequest {
   submissionDate: string;
   status?: 'draft' | 'pending_review' | 'under_review' | 'approved' | 'rejected' | 'revision_requested';
   filePath?: string | null;
+  fileData?: string | null;
+  fileName?: string | null;
+  fileType?: string | null;
   fileSize?: string | null;
   version?: string;
   priority?: 'low' | 'medium' | 'high' | 'urgent';
@@ -97,28 +100,65 @@ export interface DeliverableResponse {
 }
 
 const createDeliverable = async (data: CreateDeliverableRequest): Promise<DeliverableResponse> => {
-  const response = await apiClientInstance.post('/deliverables', data);
-  return response.data;
+  try {
+    const response = await apiClientInstance.post<DeliverableResponse>('/deliverables', data);
+    return response;
+  } catch (error: any) {
+    console.error('Error creating deliverable:', error);
+    throw new Error(error.response?.data?.message || 'Failed to create deliverable');
+  }
 };
 
 const getDeliverables = async (params?: DeliverableQueryParams): Promise<DeliverableListResponse> => {
-  const response = await apiClientInstance.get('/deliverables', { params });
-  return response.data;
+  try {
+    const response = await apiClientInstance.get<DeliverableListResponse>('/deliverables', { params });
+    return response;
+  } catch (error: any) {
+    console.error('Error fetching deliverables:', error);
+    throw new Error(error.response?.data?.message || 'Failed to fetch deliverables');
+  }
 };
 
 const getDeliverableById = async (id: string | number): Promise<DeliverableResponse> => {
-  const response = await apiClientInstance.get(`/deliverables/${id}`);
-  return response.data;
+  try {
+    const response = await apiClientInstance.get<DeliverableResponse>(`/deliverables/${id}`);
+    return response;
+  } catch (error: any) {
+    console.error('Error fetching deliverable:', error);
+    throw new Error(error.response?.data?.message || 'Failed to fetch deliverable');
+  }
 };
 
 const updateDeliverable = async (id: string | number, data: UpdateDeliverableRequest): Promise<DeliverableResponse> => {
-  const response = await apiClientInstance.put(`/deliverables/${id}`, data);
-  return response.data;
+  try {
+    const response = await apiClientInstance.put<DeliverableResponse>(`/deliverables/${id}`, data);
+    return response;
+  } catch (error: any) {
+    console.error('Error updating deliverable:', error);
+    throw new Error(error.response?.data?.message || 'Failed to update deliverable');
+  }
 };
 
 const deleteDeliverable = async (id: string | number): Promise<{ success: boolean; message: string }> => {
-  const response = await apiClientInstance.delete(`/deliverables/${id}`);
-  return response.data;
+  try {
+    const response = await apiClientInstance.delete<{ success: boolean; message: string }>(`/deliverables/${id}`);
+    return response;
+  } catch (error: any) {
+    console.error('Error deleting deliverable:', error);
+    throw new Error(error.response?.data?.message || 'Failed to delete deliverable');
+  }
+};
+
+const getDeliverableStats = async (projectId?: number): Promise<{ success: boolean; data: DeliverableListResponse['stats'] }> => {
+  try {
+    const response = await apiClientInstance.get<{ success: boolean; data: DeliverableListResponse['stats'] }>('/deliverables/stats', {
+      params: projectId ? { projectId } : undefined
+    });
+    return response;
+  } catch (error: any) {
+    console.error('Error fetching deliverable stats:', error);
+    throw new Error(error.response?.data?.message || 'Failed to fetch deliverable statistics');
+  }
 };
 
 const deliverableService = {
@@ -127,6 +167,7 @@ const deliverableService = {
   getDeliverableById,
   updateDeliverable,
   deleteDeliverable,
+  getDeliverableStats,
 };
 
 export default deliverableService;

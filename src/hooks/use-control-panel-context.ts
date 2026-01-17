@@ -16,6 +16,9 @@ export function useControlPanelContext(): string | null {
 		"logistic",
 		"logistic-project",
 		"project-manager",
+		"team-skills",
+		"employee",
+		"driver",
 	];
 
 	// Check if pathname starts with any control panel prefix

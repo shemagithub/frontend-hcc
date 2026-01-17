@@ -8,18 +8,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Text, Title } from "@/ui/typography";
 import { Checkbox } from "@/ui/checkbox";
 import { useState } from "react";
+import { toast } from "sonner";
+import reportService from "@/api/services/reportService";
 
-// Mock data for export options
+// Export templates with backend integration
 const exportTemplates = [
 	{
-		id: "1",
+		id: "progress",
 		name: "Project Progress Report",
 		description: "Comprehensive project status, milestones, and team performance",
 		category: "Projects",
-		format: "PDF",
-		lastUsed: "2024-02-14",
-		downloads: 15,
-		status: "Active",
+		formats: ["pdf", "excel"],
+		exportFunction: (format: string) => reportService.exportProjectProgressReport(format as 'pdf' | 'excel'),
 		fields: [
 			"Project Name",
 			"Client",
@@ -34,14 +34,12 @@ const exportTemplates = [
 		],
 	},
 	{
-		id: "2",
+		id: "financial",
 		name: "Financial Summary",
 		description: "Revenue, expenses, profit/loss, and budget analysis",
 		category: "Finance",
-		format: "Excel",
-		lastUsed: "2024-02-13",
-		downloads: 23,
-		status: "Active",
+		formats: ["pdf", "excel"],
+		exportFunction: (format: string) => reportService.exportFinancialReport(format as 'pdf' | 'excel'),
 		fields: [
 			"Period",
 			"Revenue",
@@ -55,14 +53,12 @@ const exportTemplates = [
 		],
 	},
 	{
-		id: "3",
+		id: "fuel-transport",
 		name: "Fuel Consumption Report",
 		description: "Vehicle fuel usage, efficiency, and cost analysis",
 		category: "Transport",
-		format: "CSV",
-		lastUsed: "2024-02-12",
-		downloads: 8,
-		status: "Active",
+		formats: ["pdf", "excel", "csv"],
+		exportFunction: (format: string) => reportService.exportFuelTransportReport(format as 'pdf' | 'excel' | 'csv'),
 		fields: [
 			"Vehicle",
 			"Driver",
@@ -77,68 +73,19 @@ const exportTemplates = [
 		],
 	},
 	{
-		id: "4",
-		name: "Team Performance Report",
-		description: "Staff productivity, task completion, and performance metrics",
-		category: "Teams",
-		format: "PDF",
-		lastUsed: "2024-02-10",
-		downloads: 12,
-		status: "Active",
+		id: "data-export",
+		name: "Data Export Report",
+		description: "Comprehensive data export including projects, tasks, and work reports",
+		category: "Reports",
+		formats: ["pdf", "excel", "csv"],
+		exportFunction: (format: string) => reportService.exportDataReport(format as 'pdf' | 'excel' | 'csv'),
 		fields: [
-			"Employee",
-			"Role",
-			"Department",
-			"Tasks Completed",
-			"Hours Worked",
-			"Performance Score",
-			"Projects",
-			"Last Active",
+			"Type",
+			"ID",
+			"Name",
 			"Status",
-		],
-	},
-	{
-		id: "5",
-		name: "Expense Analysis",
-		description: "Detailed expense breakdown by category and project",
-		category: "Finance",
-		format: "Excel",
-		lastUsed: "2024-02-08",
-		downloads: 18,
-		status: "Active",
-		fields: [
 			"Date",
-			"Description",
-			"Category",
-			"Amount",
-			"Project",
-			"Submitted By",
-			"Status",
-			"Approved By",
-			"Receipt",
-			"Notes",
-		],
-	},
-	{
-		id: "6",
-		name: "Maintenance Schedule",
-		description: "Vehicle maintenance records and upcoming service reminders",
-		category: "Transport",
-		format: "PDF",
-		lastUsed: "2024-02-05",
-		downloads: 6,
-		status: "Active",
-		fields: [
-			"Vehicle",
-			"Service Type",
-			"Date",
-			"Cost",
-			"Garage",
-			"Technician",
-			"Next Service",
-			"Status",
-			"Notes",
-			"Receipt",
+			"Details",
 		],
 	},
 ];
@@ -162,10 +109,56 @@ export default function ExportData() {
 			template.description.toLowerCase().includes(searchTerm.toLowerCase());
 
 		const matchesCategory = categoryFilter === "All Categories" || template.category === categoryFilter;
-		const matchesFormat = formatFilter === "All Formats" || template.format === formatFilter;
+		const matchesFormat = formatFilter === "All Formats" || template.formats.some(f => f.toUpperCase() === formatFilter);
 
 		return matchesSearch && matchesCategory && matchesFormat;
 	});
+
+	const handleExport = async (templateId: string, format: string) => {
+		try {
+			const template = exportTemplates.find(t => t.id === templateId);
+			if (!template || !template.exportFunction) {
+				toast.error("Export function not available for this template");
+				return;
+			}
+
+			toast.info(`Generating ${template.name} as ${format.toUpperCase()}...`);
+			const blob = await template.exportFunction(format.toLowerCase());
+			
+			// Create download link
+			const url = window.URL.createObjectURL(blob);
+			const link = window.document.createElement('a');
+			link.href = url;
+			const extension = format.toLowerCase() === 'pdf' ? 'pdf' : format.toLowerCase() === 'csv' ? 'csv' : 'xlsx';
+			link.download = `${template.name.toLowerCase().replace(/\s+/g, '-')}-${new Date().toISOString().split('T')[0]}.${extension}`;
+			window.document.body.appendChild(link);
+			link.click();
+			window.document.body.removeChild(link);
+			window.URL.revokeObjectURL(url);
+			
+			toast.success(`${template.name} exported successfully as ${format.toUpperCase()}`);
+		} catch (error: any) {
+			console.error("Error exporting report:", error);
+			toast.error(error.message || "Failed to export report");
+		}
+	};
+
+	const handleExportSelected = async () => {
+		if (selectedTemplates.length === 0) {
+			toast.warning("Please select at least one template to export");
+			return;
+		}
+
+		// Export each selected template (default to first available format)
+		for (const templateId of selectedTemplates) {
+			const template = exportTemplates.find(t => t.id === templateId);
+			if (template && template.formats.length > 0) {
+				await handleExport(templateId, template.formats[0].toUpperCase());
+				// Small delay between exports
+				await new Promise(resolve => setTimeout(resolve, 500));
+			}
+		}
+	};
 
 	const handleTemplateSelect = (templateId: string) => {
 		setSelectedTemplates((prev) =>
@@ -255,7 +248,7 @@ export default function ExportData() {
 						<div className="flex items-center gap-2">
 							<Icon icon="solar:download-bold-duotone" size={24} className="text-green-500" />
 							<div>
-								<Text className="text-2xl font-bold">{exportTemplates.reduce((sum, t) => sum + t.downloads, 0)}</Text>
+								<Text className="text-2xl font-bold">{exportTemplates.length}</Text>
 								<Text variant="body2" className="text-muted-foreground">
 									Total Downloads
 								</Text>
@@ -343,7 +336,7 @@ export default function ExportData() {
 							<Button variant="outline" size="sm" onClick={handleSelectAll}>
 								{selectedTemplates.length === filteredTemplates.length ? "Deselect All" : "Select All"}
 							</Button>
-							<Button size="sm" disabled={selectedTemplates.length === 0} className="flex items-center gap-2">
+							<Button size="sm" disabled={selectedTemplates.length === 0} onClick={handleExportSelected} className="flex items-center gap-2">
 								<Icon icon="solar:download-bold-duotone" size={16} />
 								Export Selected ({selectedTemplates.length})
 							</Button>
@@ -363,9 +356,9 @@ export default function ExportData() {
 									</TableHead>
 									<TableHead>Template</TableHead>
 									<TableHead>Category</TableHead>
-									<TableHead>Format</TableHead>
+									<TableHead>Formats</TableHead>
 									<TableHead>Fields</TableHead>
-									<TableHead>Usage</TableHead>
+									<TableHead>Status</TableHead>
 									<TableHead>Last Used</TableHead>
 									<TableHead>Actions</TableHead>
 								</TableRow>
@@ -391,36 +384,40 @@ export default function ExportData() {
 											<Badge className={getCategoryColor(template.category)}>{template.category}</Badge>
 										</TableCell>
 										<TableCell>
-											<Badge className={getFormatColor(template.format)}>{template.format}</Badge>
+											<div className="flex flex-wrap gap-1">
+												{template.formats.map((format) => (
+													<Badge key={format} className={getFormatColor(format.toUpperCase())}>
+														{format.toUpperCase()}
+													</Badge>
+												))}
+											</div>
 										</TableCell>
 										<TableCell>
 											<Text className="text-sm text-muted-foreground">{template.fields.length} fields</Text>
 										</TableCell>
 										<TableCell>
-											<Text className="font-medium">{template.downloads}</Text>
-											<Text variant="body2" className="text-muted-foreground text-xs">
-												downloads
-											</Text>
+											<Badge variant="success">Active</Badge>
 										</TableCell>
 										<TableCell>
 											<Text variant="body2" className="text-muted-foreground">
-												{template.lastUsed}
+												Ready to export
 											</Text>
 										</TableCell>
 										<TableCell>
-											<div className="flex items-center gap-2">
-												<Button variant="ghost" size="sm" title="Preview">
-													<Icon icon="solar:eye-bold-duotone" size={16} />
-												</Button>
-												<Button variant="ghost" size="sm" title="Download">
-													<Icon icon="solar:download-bold-duotone" size={16} />
-												</Button>
-												<Button variant="ghost" size="sm" title="Edit">
-													<Icon icon="solar:pen-bold-duotone" size={16} />
-												</Button>
-												<Button variant="ghost" size="sm" title="Schedule">
-													<Icon icon="solar:clock-circle-bold-duotone" size={16} />
-												</Button>
+											<div className="flex items-center gap-1">
+												{template.formats.map((format) => (
+													<Button
+														key={format}
+														variant="ghost"
+														size="sm"
+														onClick={() => handleExport(template.id, format)}
+														className="flex items-center gap-1"
+														title={`Export as ${format.toUpperCase()}`}
+													>
+														<Icon icon={format === 'pdf' ? "solar:file-text-bold-duotone" : format === 'csv' ? "solar:file-bold-duotone" : "solar:file-excel-bold-duotone"} size={14} />
+														{format.toUpperCase()}
+													</Button>
+												))}
 											</div>
 										</TableCell>
 									</TableRow>

@@ -9,13 +9,14 @@ import { Text, Title } from "@/ui/typography";
 import { Avatar, AvatarFallback, AvatarImage } from "@/ui/avatar";
 import { Badge } from "@/ui/badge";
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import projectService, { type CreateProjectRequest } from "@/api/services/projectService";
 import opportunityService, { type Opportunity } from "@/api/services/opportunityService";
 import staffService, { type StaffUser } from "@/api/services/staffService";
 import departmentService, { type Department } from "@/api/services/departmentService";
 import documentService, { type CreateDocumentRequest } from "@/api/services/documentService";
+import { useCurrentUserDepartment } from "@/hooks/use-current-user-department";
 
 const priorityOptions = ["Low", "Medium", "High", "Critical"];
 
@@ -58,24 +59,69 @@ export default function CreateProject() {
 		description: "",
 	});
 
-	// Load approved opportunities
+	// Load approved opportunities - fetch only opportunities with decision = "approved"
 	const loadApprovedOpportunities = async () => {
 		try {
 			setIsLoadingOpportunities(true);
+			console.log('📋 Loading approved opportunities...');
+			
+			// Fetch only approved opportunities from backend using decision filter
 			const response = await opportunityService.getOpportunities({
-				limit: 100,
+				decision: 'approved', // Filter by approved decision on backend
+				limit: 1000, // Get all approved opportunities
+				includeAll: true, // Include all opportunities regardless of assignment
 			});
 			
-			if (response.success && response.data) {
-				// Filter for approved opportunities
-				const approved = response.data.filter(
-					(opp: Opportunity) => opp.decision === "approved"
-				);
-				setApprovedOpportunities(approved);
+			console.log('📋 Approved opportunities response:', response);
+			console.log('📋 Response type:', Array.isArray(response) ? 'array' : typeof response);
+			console.log('📋 Response success:', (response as any)?.success);
+			console.log('📋 Response data type:', Array.isArray((response as any)?.data) ? 'array' : typeof (response as any)?.data);
+			console.log('📋 Response length:', Array.isArray(response) ? response.length : Array.isArray((response as any)?.data) ? (response as any).data.length : 'N/A');
+			
+			// Handle different response structures
+			let opportunitiesArray: Opportunity[] = [];
+			
+			if (Array.isArray(response)) {
+				// Response is directly an array
+				console.log('📋 Response is directly an array');
+				opportunitiesArray = response;
+			} else if (response && typeof response === 'object' && 'success' in response && (response as any).success && (response as any).data) {
+				// Response has {success: true, data: [...]} structure
+				console.log('📋 Response has success/data structure');
+				opportunitiesArray = Array.isArray((response as any).data) ? (response as any).data : [];
+			} else if (response && typeof response === 'object' && 'data' in response && Array.isArray((response as any).data)) {
+				// Response has {data: [...]} structure
+				console.log('📋 Response has data array structure');
+				opportunitiesArray = (response as any).data;
+			} else {
+				console.warn('📋 Unexpected response structure:', response);
+				setApprovedOpportunities([]);
+				return;
+			}
+			
+			// Filter by approved decision
+			const approved = opportunitiesArray.filter((opp: Opportunity) => {
+				const isApproved = opp.decision === "approved";
+				if (!isApproved) {
+					console.log(`⚠️ Opportunity ${opp.id || opp.dbId} has decision="${opp.decision}", not approved`);
+				}
+				return isApproved;
+			});
+			
+			console.log('📋 Total opportunities received:', opportunitiesArray.length);
+			console.log('📋 Filtered approved opportunities:', approved.length);
+			console.log('📋 Approved opportunities:', approved.map(o => ({ id: o.id, name: o.name, decision: o.decision })));
+			setApprovedOpportunities(approved);
+			
+			if (approved.length === 0) {
+				toast.info('No approved opportunities found. Please approve an opportunity first.');
+			} else {
+				console.log(`✅ Successfully loaded ${approved.length} approved opportunity${approved.length !== 1 ? 'ies' : ''}`);
 			}
 		} catch (error: any) {
-			console.error('Error loading approved opportunities:', error);
+			console.error('❌ Error loading approved opportunities:', error);
 			toast.error(error.message || 'Failed to load approved opportunities');
+			setApprovedOpportunities([]);
 		} finally {
 			setIsLoadingOpportunities(false);
 		}
@@ -112,30 +158,59 @@ export default function CreateProject() {
 			setIsLoadingDepartments(true);
 			const response = await departmentService.getDepartments();
 			
+			console.log('📋 loadDepartments - Full response:', response);
+			
 			if (response && typeof response === 'object') {
 				if ('success' in response && (response as any).success) {
 					const backendResponse = response as any;
 					const deptData = backendResponse.data;
+					console.log('📋 loadDepartments - Extracted data:', deptData);
+					console.log('📋 loadDepartments - Is array?', Array.isArray(deptData));
+					
 					if (Array.isArray(deptData)) {
+						console.log('📋 loadDepartments - Setting departments, count:', deptData.length);
+						console.log('📋 loadDepartments - Department names:', deptData.map((d: any) => d.name || d.id));
 						setDepartments(deptData);
+					} else {
+						console.warn('📋 loadDepartments - Data is not an array:', typeof deptData, deptData);
 					}
 				} else if (Array.isArray(response)) {
+					console.log('📋 loadDepartments - Response is directly an array, count:', response.length);
 					setDepartments(response);
+				} else {
+					console.warn('📋 loadDepartments - Unexpected response structure:', response);
 				}
+			} else {
+				console.warn('📋 loadDepartments - Invalid response:', response);
 			}
 		} catch (error: any) {
 			console.error('Error loading departments:', error);
 			toast.error(error.message || 'Failed to load departments');
+			setDepartments([]);
 		} finally {
 			setIsLoadingDepartments(false);
 		}
 	};
 
 	useEffect(() => {
-		loadApprovedOpportunities();
+		// Only load approved opportunities when "From Approved Opportunity" is selected
+		if (projectSource === "opportunity") {
+			loadApprovedOpportunities();
+		}
 		loadStaffMembers();
 		loadDepartments();
-	}, []);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [projectSource]);
+
+	// Debug: Log when departments state changes
+	useEffect(() => {
+		console.log('📋 Departments state changed:', departments.length, departments);
+	}, [departments]);
+
+	// Debug: Log when approved opportunities state changes
+	useEffect(() => {
+		console.log('📋 Approved opportunities state changed:', approvedOpportunities.length, approvedOpportunities);
+	}, [approvedOpportunities]);
 
 	// Auto-fill department from URL params or user's department (for department director)
 	useEffect(() => {
@@ -166,18 +241,28 @@ export default function CreateProject() {
 		}
 	}, [departments, searchParams, hasDepartment, departmentName]);
 
-	// Handle opportunity selection
+	// Handle opportunity selection - auto-fill form when opportunity is selected
 	useEffect(() => {
-		if (projectSource === "opportunity" && selectedOpportunityId && staffMembers.length > 0) {
+		if (projectSource === "opportunity" && selectedOpportunityId) {
 			const opportunity = approvedOpportunities.find(
-				(opp) => opp.id === selectedOpportunityId || opp.dbId?.toString() === selectedOpportunityId
+				(opp) => {
+					const oppId = opp.dbId?.toString() || opp.id || "";
+					return oppId === selectedOpportunityId;
+				}
 			);
+			
+			console.log('📋 Opportunity selection - selectedOpportunityId:', selectedOpportunityId);
+			console.log('📋 Opportunity selection - found opportunity:', opportunity);
+			console.log('📋 Opportunity selection - approvedOpportunities count:', approvedOpportunities.length);
+			
 			if (opportunity) {
-				// Parse assigned team members from opportunity
+				console.log('📋 Auto-filling form from opportunity:', opportunity.name);
+				
+				// Parse assigned team members from opportunity (only if staff members are loaded)
 				let assignedTeamMemberIds: number[] = [];
 				let firstAssignedStaff: StaffUser | null = null;
 				
-				if (opportunity.assignedTo) {
+				if (staffMembers.length > 0 && opportunity.assignedTo) {
 					// assignedTo is a comma-separated string of emails
 					const assignedEmails = opportunity.assignedTo
 						.split(',')
@@ -228,7 +313,7 @@ export default function CreateProject() {
 
 				setFormData((prev) => ({
 					...prev,
-					name: opportunity.name || "",
+					name: opportunity.name || "", // Auto-fill project name with opportunity name
 					client: opportunity.client || "",
 					department: opportunity.department || "__none__",
 					description: opportunity.description || "",
@@ -242,7 +327,10 @@ export default function CreateProject() {
 				}));
 
 				// Show success message
-				toast.success("Project form filled from selected opportunity");
+				toast.success(`Project form filled from opportunity: ${opportunity.name || 'Selected opportunity'}`);
+			} else {
+				console.warn('📋 Opportunity not found for ID:', selectedOpportunityId);
+				console.warn('📋 Available opportunities:', approvedOpportunities.map(o => ({ id: o.id, dbId: o.dbId })));
 			}
 		} else if (projectSource === "new") {
 			setFormData((prev) => ({
@@ -261,7 +349,9 @@ export default function CreateProject() {
 			}));
 			setSelectedOpportunityId("");
 		}
-	}, [projectSource, selectedOpportunityId, approvedOpportunities, staffMembers]);
+		// Remove staffMembers dependency - we'll process team members when they're available
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [projectSource, selectedOpportunityId, approvedOpportunities]);
 
 	const handleInputChange = (field: string, value: string) => {
 		setFormData((prev) => ({ ...prev, [field]: value }));
@@ -584,7 +674,11 @@ export default function CreateProject() {
 							<Button
 								type="button"
 								variant={projectSource === "opportunity" ? "default" : "outline"}
-								onClick={() => setProjectSource("opportunity")}
+								onClick={() => {
+									setProjectSource("opportunity");
+									// Load opportunities immediately when button is clicked
+									loadApprovedOpportunities();
+								}}
 								className="flex items-center gap-2"
 							>
 								<Icon icon="solar:check-circle-bold-duotone" size={16} />
@@ -593,7 +687,10 @@ export default function CreateProject() {
 							<Button
 								type="button"
 								variant={projectSource === "new" ? "default" : "outline"}
-								onClick={() => setProjectSource("new")}
+								onClick={() => {
+									setProjectSource("new");
+									setSelectedOpportunityId("");
+								}}
 								className="flex items-center gap-2"
 							>
 								<Icon icon="solar:add-circle-bold-duotone" size={16} />
@@ -618,16 +715,20 @@ export default function CreateProject() {
 										) : approvedOpportunities.length === 0 ? (
 											<SelectItem value="__no_opportunities__" disabled>No approved opportunities available</SelectItem>
 										) : (
-											approvedOpportunities.map((opp) => (
-												<SelectItem key={opp.id || opp.dbId} value={opp.id || opp.dbId?.toString() || ""}>
-													<div className="flex flex-col">
-														<span className="font-medium">{opp.name}</span>
-														<span className="text-xs text-muted-foreground">
-															{opp.client} • {opp.id}
-														</span>
-													</div>
-												</SelectItem>
-											))
+											approvedOpportunities.map((opp) => {
+												// Use dbId if available, otherwise use id (opportunity_id string)
+												const oppValue = opp.dbId?.toString() || opp.id || "";
+												return (
+													<SelectItem key={oppValue} value={oppValue}>
+														<div className="flex flex-col">
+															<span className="font-medium">{opp.name || 'Unnamed Opportunity'}</span>
+															<span className="text-xs text-muted-foreground">
+																{opp.client || 'No Client'} • {opp.id || opp.dbId || 'N/A'}
+															</span>
+														</div>
+													</SelectItem>
+												);
+											})
 										)}
 									</SelectContent>
 								</Select>
@@ -729,11 +830,15 @@ export default function CreateProject() {
 										) : departments.length === 0 ? (
 											<SelectItem value="__no_departments__" disabled>No departments available</SelectItem>
 										) : (
-											departments.map((dept) => (
-												<SelectItem key={dept.id} value={dept.name}>
-													{dept.name}
-												</SelectItem>
-											))
+											departments.map((dept) => {
+												const deptId = dept.id || (dept as any).dbId || Math.random();
+												const deptName = dept.name || 'Unknown Department';
+												return (
+													<SelectItem key={deptId} value={deptName}>
+														{deptName}
+													</SelectItem>
+												);
+											})
 										)}
 									</SelectContent>
 								</Select>

@@ -1,4 +1,4 @@
-import apiClient from '../apiClient';
+import apiClientInstance from '../apiClient';
 
 export interface Task {
   id: string;
@@ -72,6 +72,7 @@ export interface TaskQueryParams {
   assigneeId?: number;
   status?: string;
   priority?: string;
+  overdue?: boolean;
   page?: number;
   limit?: number;
 }
@@ -102,7 +103,8 @@ export interface TaskResponse {
 
 const createTask = async (data: CreateTaskRequest): Promise<TaskResponse> => {
   try {
-    const response = await apiClient.post<TaskResponse>('/tasks', data);
+    const response = await apiClientInstance.post<TaskResponse>('/tasks', data);
+    // apiClientInstance already returns response.data
     return response;
   } catch (error: any) {
     console.error('Error creating task:', error);
@@ -118,7 +120,8 @@ const createTask = async (data: CreateTaskRequest): Promise<TaskResponse> => {
 
 const getTasks = async (params?: TaskQueryParams): Promise<TaskListResponse> => {
   try {
-    const response = await apiClient.get<TaskListResponse>('/tasks', { params });
+    const response = await apiClientInstance.get<TaskListResponse>('/tasks', { params });
+    // apiClientInstance already returns response.data
     return response;
   } catch (error: any) {
     console.error('Error fetching tasks:', error);
@@ -132,7 +135,8 @@ const getTasks = async (params?: TaskQueryParams): Promise<TaskListResponse> => 
 
 const getTaskById = async (id: string | number): Promise<TaskResponse> => {
   try {
-    const response = await apiClient.get<TaskResponse>(`/tasks/${id}`);
+    const response = await apiClientInstance.get<TaskResponse>(`/tasks/${id}`);
+    // apiClientInstance already returns response.data
     return response;
   } catch (error: any) {
     console.error('Error fetching task:', error);
@@ -148,7 +152,10 @@ const getTaskById = async (id: string | number): Promise<TaskResponse> => {
 
 const updateTask = async (id: string | number, data: UpdateTaskRequest): Promise<TaskResponse> => {
   try {
-    const response = await apiClient.put<TaskResponse>(`/tasks/${id}`, data);
+    console.log('Updating task with ID:', id, 'Data:', data);
+    const response = await apiClientInstance.put<TaskResponse>(`/tasks/${id}`, data);
+    // apiClientInstance already returns response.data
+    console.log('Task update response:', response);
     return response;
   } catch (error: any) {
     console.error('Error updating task:', error);
@@ -166,7 +173,8 @@ const updateTask = async (id: string | number, data: UpdateTaskRequest): Promise
 
 const deleteTask = async (id: string | number): Promise<{ success: boolean; message: string }> => {
   try {
-    const response = await apiClient.delete<{ success: boolean; message: string }>(`/tasks/${id}`);
+    const response = await apiClientInstance.delete<{ success: boolean; message: string }>(`/tasks/${id}`);
+    // apiClientInstance already returns response.data
     return response;
   } catch (error: any) {
     console.error('Error deleting task:', error);
@@ -182,9 +190,10 @@ const deleteTask = async (id: string | number): Promise<{ success: boolean; mess
 
 const getTaskStats = async (projectId?: number): Promise<{ success: boolean; data: TaskListResponse['stats'] }> => {
   try {
-    const response = await apiClient.get<{ success: boolean; data: TaskListResponse['stats'] }>('/tasks/stats', {
+    const response = await apiClientInstance.get<{ success: boolean; data: TaskListResponse['stats'] }>('/tasks/stats', {
       params: projectId ? { projectId } : undefined
     });
+    // apiClientInstance already returns response.data
     return response;
   } catch (error: any) {
     console.error('Error fetching task stats:', error);

@@ -1,37 +1,147 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { Button } from "@/ui/button";
 import { Badge } from "@/ui/badge";
 import { Icon } from "@/components/icon";
 import { Text } from "@/ui/typography";
+import { Input } from "@/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
+import { toast } from "sonner";
+import clientBillingService, { type ClientBilling } from "@/api/services/clientBillingService";
+import { useCurrencyFormat } from "@/hooks/use-currency-format";
+import clientService from "@/api/services/clientService";
+import projectService from "@/api/services/projectService";
 
 export default function ClientsPage() {
+	const navigate = useNavigate();
+	const [billings, setBillings] = useState<ClientBilling[]>([]);
+	const [isLoading, setIsLoading] = useState(true);
+	const [stats, setStats] = useState({
+		total: 0,
+		totalPaid: 0,
+		totalOverdue: 0,
+		totalPending: 0,
+		totalAmount: 0,
+	});
+	const [clients, setClients] = useState<any[]>([]);
+	const [projects, setProjects] = useState<any[]>([]);
+	const [filters, setFilters] = useState({
+		clientId: "",
+		projectId: "",
+		status: "",
+		search: "",
+	});
+
+	useEffect(() => {
+		loadData();
+		loadClients();
+		loadProjects();
+	}, [filters]);
+
+	const loadData = async () => {
+		try {
+			setIsLoading(true);
+			const params: any = {
+				page: 1,
+				limit: 100,
+			};
+			if (filters.clientId) params.clientId = parseInt(filters.clientId);
+			if (filters.projectId) params.projectId = parseInt(filters.projectId);
+			if (filters.status) params.status = filters.status;
+			if (filters.search) params.search = filters.search;
+
+			const response = await clientBillingService.getClientBillings(params);
+			setBillings(response?.data || []);
+			if (response?.stats) {
+				setStats(response.stats);
+			}
+		} catch (error: any) {
+			console.error("Error loading client billings:", error);
+			toast.error(error.message || "Failed to load client billings");
+			setBillings([]);
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	const loadClients = async () => {
+		try {
+			const response = await clientService.getClients({ limit: 100 });
+			if (response?.success && Array.isArray(response?.data)) {
+				setClients(response.data);
+			} else if (Array.isArray(response)) {
+				setClients(response);
+			} else {
+				setClients([]);
+			}
+		} catch (error) {
+			console.error("Error loading clients:", error);
+			setClients([]);
+		}
+	};
+
+	const loadProjects = async () => {
+		try {
+			const response = await projectService.getProjects({ limit: 100 });
+			if (response?.success && Array.isArray(response?.data)) {
+				setProjects(response.data);
+			} else if (Array.isArray(response)) {
+				setProjects(response);
+			} else {
+				setProjects([]);
+			}
+		} catch (error) {
+			console.error("Error loading projects:", error);
+			setProjects([]);
+		}
+	};
+
+	const { formatCurrency } = useCurrencyFormat();
+
+	const getStatusColor = (status: string) => {
+		switch (status) {
+			case "paid":
+				return "success";
+			case "overdue":
+				return "destructive";
+			case "sent":
+				return "warning";
+			case "draft":
+				return "secondary";
+			default:
+				return "default";
+		}
+	};
+
 	return (
 		<div className="space-y-6">
 			{/* Header */}
 			<div className="flex items-center justify-between">
 				<div>
-					<h1 className="text-3xl font-bold text-gray-900">Clients</h1>
+					<h1 className="text-3xl font-bold text-gray-900">Client Billing</h1>
 					<Text className="text-gray-600 mt-1">
-						Manage client relationships and billing
+						Manage client billing records and payments
 					</Text>
 				</div>
-				<Button>
-					<Icon icon="solar:user-plus-bold-duotone" size={18} className="mr-2" />
-					Add Client
+				<Button onClick={() => navigate("/finance/stakeholders/clients/create")}>
+					<Icon icon="solar:document-add-bold-duotone" size={18} className="mr-2" />
+					Create Billing
 				</Button>
 			</div>
 
-			{/* Client Stats */}
+			{/* Stats */}
 			<div className="grid grid-cols-1 md:grid-cols-4 gap-6">
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Total Clients</CardTitle>
-						<Icon icon="solar:users-group-rounded-bold-duotone" size={20} className="text-blue-600" />
+						<CardTitle className="text-sm font-medium">Total Billings</CardTitle>
+						<Icon icon="solar:document-text-bold-duotone" size={20} className="text-blue-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold">24</div>
-						<Text variant="body2" className="text-green-600">
-							Active clients
+						<div className="text-2xl font-bold">{stats.total}</div>
+						<Text variant="body2" className="text-gray-600">
+							All time
 						</Text>
 					</CardContent>
 				</Card>
@@ -42,9 +152,22 @@ export default function ClientsPage() {
 						<Icon icon="solar:wallet-money-bold-duotone" size={20} className="text-green-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-green-600">$485,200</div>
+						<div className="text-2xl font-bold text-green-600">{formatCurrency(stats.totalAmount)}</div>
 						<Text variant="body2" className="text-green-600">
-							This year
+							Total billed
+						</Text>
+					</CardContent>
+				</Card>
+
+				<Card>
+					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+						<CardTitle className="text-sm font-medium">Paid</CardTitle>
+						<Icon icon="solar:check-circle-bold-duotone" size={20} className="text-green-600" />
+					</CardHeader>
+					<CardContent>
+						<div className="text-2xl font-bold text-green-600">{formatCurrency(stats.totalPaid)}</div>
+						<Text variant="body2" className="text-green-600">
+							Received
 						</Text>
 					</CardContent>
 				</Card>
@@ -55,190 +178,133 @@ export default function ClientsPage() {
 						<Icon icon="solar:clock-circle-bold-duotone" size={20} className="text-orange-600" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold text-orange-600">$15,780</div>
+						<div className="text-2xl font-bold text-orange-600">{formatCurrency(stats.totalPending + stats.totalOverdue)}</div>
 						<Text variant="body2" className="text-orange-600">
-							Pending payments
-						</Text>
-					</CardContent>
-				</Card>
-
-				<Card>
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Average Value</CardTitle>
-						<Icon icon="solar:chart-bold-duotone" size={20} className="text-purple-600" />
-					</CardHeader>
-					<CardContent>
-						<div className="text-2xl font-bold text-purple-600">$20,217</div>
-						<Text variant="body2" className="text-purple-600">
-							Per client
+							Pending payment
 						</Text>
 					</CardContent>
 				</Card>
 			</div>
 
-			{/* Clients List */}
+			{/* Filters */}
 			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Icon icon="solar:users-group-rounded-bold-duotone" size={20} />
-						Client List
-					</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className="space-y-4">
-						{[1, 2, 3, 4, 5].map((item) => {
-							const totalBilled = Math.random() * 50000 + 10000;
-							const outstanding = Math.random() * 5000 + 500;
-							const lastPayment = new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000);
-							const isActive = Math.random() > 0.2;
-							
-							return (
-								<div key={item} className="flex items-center justify-between p-4 border rounded-lg">
-									<div className="flex items-center gap-4">
-										<div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-											<Icon icon="solar:user-bold-duotone" size={20} className="text-blue-600" />
-										</div>
-										<div>
-											<Text className="font-semibold">Client {item}</Text>
-											<Text variant="body2" className="text-gray-500">
-												ABC Corporation {item}
-											</Text>
-											<Text variant="body2" className="text-gray-500">
-												Contact: client{item}@example.com
-											</Text>
-											<Text variant="body2" className="text-gray-500">
-												Last Payment: {lastPayment.toLocaleDateString()}
-											</Text>
-										</div>
-									</div>
-									<div className="flex items-center gap-4">
-										<div className="text-right">
-											<Text className="font-semibold">${totalBilled.toFixed(0)}</Text>
-											<Text variant="body2" className="text-gray-500">
-												Total Billed
-											</Text>
-											<Text variant="body2" className="text-orange-600">
-												${outstanding.toFixed(0)} Outstanding
-											</Text>
-										</div>
-										<Badge variant={isActive ? "default" : "secondary"}>
-											{isActive ? "Active" : "Inactive"}
-										</Badge>
-										<div className="flex gap-2">
-											<Button variant="outline" size="sm">
-												<Icon icon="solar:eye-bold-duotone" size={16} />
-											</Button>
-											<Button variant="outline" size="sm">
-												<Icon icon="solar:pen-bold-duotone" size={16} />
-											</Button>
-										</div>
-									</div>
-								</div>
-							);
-						})}
-					</div>
-				</CardContent>
-			</Card>
-
-			{/* Client Categories */}
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Icon icon="solar:folder-bold-duotone" size={20} />
-						Client Categories
-					</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-						{[
-							{ name: 'Enterprise', count: 8, revenue: 285000, color: 'blue' },
-							{ name: 'Mid-Market', count: 12, revenue: 156000, color: 'green' },
-							{ name: 'Small Business', count: 4, revenue: 44200, color: 'purple' },
-						].map((category, index) => (
-							<div key={index} className="p-4 border rounded-lg">
-								<div className="flex items-center justify-between mb-3">
-									<Badge variant="outline" className={`text-${category.color}-600 border-${category.color}-200`}>
-										{category.name}
-									</Badge>
-									<Text variant="body2" className="text-gray-500">{category.count} clients</Text>
-								</div>
-								<div className="space-y-2">
-									<div className="flex justify-between">
-										<Text variant="body2" className="text-gray-600">Total Revenue:</Text>
-										<Text className="font-semibold text-green-600">${category.revenue.toLocaleString()}</Text>
-									</div>
-									<div className="flex justify-between">
-										<Text variant="body2" className="text-gray-600">Average:</Text>
-										<Text className="font-semibold">
-											${(category.revenue / category.count).toFixed(0)}
-										</Text>
-									</div>
-								</div>
-							</div>
-						))}
-					</div>
-				</CardContent>
-			</Card>
-
-			{/* Client Performance */}
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Icon icon="solar:chart-bold-duotone" size={20} />
-						Client Performance
-					</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-						<div className="space-y-4">
-							<Text className="font-semibold">Top Revenue Clients</Text>
-							<div className="space-y-3">
-								{[
-									{ name: 'ABC Corporation', revenue: 85000, growth: 15.2 },
-									{ name: 'XYZ Ltd', revenue: 72000, growth: 12.8 },
-									{ name: 'Tech Solutions', revenue: 68000, growth: 18.5 },
-									{ name: 'Global Inc', revenue: 55000, growth: 8.9 },
-								].map((client, index) => (
-									<div key={index} className="flex justify-between items-center p-3 border rounded-lg">
-										<div>
-											<Text className="font-semibold">{client.name}</Text>
-											<Text variant="body2" className="text-gray-500">
-												${client.revenue.toLocaleString()} revenue
-											</Text>
-										</div>
-										<Badge variant="default" className="bg-green-100 text-green-800">
-											+{client.growth}%
-										</Badge>
-									</div>
+				<CardContent className="pt-6">
+					<div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+						<Input
+							placeholder="Search billings..."
+							value={filters.search}
+							onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+						/>
+						<Select value={filters.clientId || "all"} onValueChange={(value) => setFilters({ ...filters, clientId: value === "all" ? "" : value })}>
+							<SelectTrigger>
+								<SelectValue placeholder="All Clients" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Clients</SelectItem>
+								{Array.isArray(clients) && clients.map((client) => (
+									<SelectItem key={client.id || client.dbId} value={(client.id || client.dbId)?.toString() || ""}>
+										{client.name} - {client.company}
+									</SelectItem>
 								))}
-							</div>
+							</SelectContent>
+						</Select>
+						<Select value={filters.projectId || "all"} onValueChange={(value) => setFilters({ ...filters, projectId: value === "all" ? "" : value })}>
+							<SelectTrigger>
+								<SelectValue placeholder="All Projects" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Projects</SelectItem>
+								{Array.isArray(projects) && projects.map((project) => (
+									<SelectItem key={project.id} value={project.id?.toString() || ""}>
+										{project.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select value={filters.status || "all"} onValueChange={(value) => setFilters({ ...filters, status: value === "all" ? "" : value })}>
+							<SelectTrigger>
+								<SelectValue placeholder="All Statuses" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Statuses</SelectItem>
+								<SelectItem value="draft">Draft</SelectItem>
+								<SelectItem value="sent">Sent</SelectItem>
+								<SelectItem value="paid">Paid</SelectItem>
+								<SelectItem value="overdue">Overdue</SelectItem>
+								<SelectItem value="cancelled">Cancelled</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+				</CardContent>
+			</Card>
+
+			{/* Billings List */}
+			<Card>
+				<CardHeader>
+					<CardTitle className="flex items-center gap-2">
+						<Icon icon="solar:document-text-bold-duotone" size={20} />
+						Client Billings
+					</CardTitle>
+				</CardHeader>
+				<CardContent>
+					{isLoading ? (
+						<div className="text-center py-8">
+							<Text>Loading billings...</Text>
 						</div>
-						
-						<div className="space-y-4">
-							<Text className="font-semibold">Payment Status</Text>
-							<div className="space-y-3">
-								{[
-									{ status: 'Current', count: 18, amount: 0, color: 'green' },
-									{ status: '30 Days Past Due', count: 4, amount: 8500, color: 'orange' },
-									{ status: '60 Days Past Due', count: 2, amount: 7280, color: 'red' },
-								].map((status, index) => (
-									<div key={index} className="flex justify-between items-center p-3 border rounded-lg">
-										<div>
-											<Text className="font-semibold">{status.status}</Text>
-											<Text variant="body2" className="text-gray-500">
-												{status.count} clients
-											</Text>
-										</div>
-										<div className="text-right">
-											<Badge variant={status.color === 'green' ? "default" : status.color === 'orange' ? "secondary" : "destructive"}>
-												{status.amount > 0 ? `$${status.amount.toLocaleString()}` : 'Current'}
+					) : billings.length === 0 ? (
+						<div className="text-center py-8">
+							<Text className="text-gray-500">No client billings found</Text>
+						</div>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Billing ID</TableHead>
+									<TableHead>Client</TableHead>
+									<TableHead>Project</TableHead>
+									<TableHead>Billing Date</TableHead>
+									<TableHead>Due Date</TableHead>
+									<TableHead>Amount</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{billings.map((billing) => (
+									<TableRow key={billing.id}>
+										<TableCell className="font-medium">{billing.billingId}</TableCell>
+										<TableCell>
+											<div>
+												<Text className="font-medium">{billing.clientName || billing.clientCompany}</Text>
+												{billing.clientEmail && (
+													<Text variant="body2" className="text-gray-500">{billing.clientEmail}</Text>
+												)}
+											</div>
+										</TableCell>
+										<TableCell>{billing.projectName || "N/A"}</TableCell>
+										<TableCell>{new Date(billing.billingDate).toLocaleDateString()}</TableCell>
+										<TableCell>{new Date(billing.dueDate).toLocaleDateString()}</TableCell>
+										<TableCell className="font-semibold">{formatCurrency(billing.amount)}</TableCell>
+										<TableCell>
+											<Badge variant={getStatusColor(billing.status) as any}>
+												{billing.status}
 											</Badge>
-										</div>
-									</div>
+										</TableCell>
+										<TableCell>
+											<div className="flex gap-2">
+												<Button variant="outline" size="sm">
+													<Icon icon="solar:eye-bold-duotone" size={16} />
+												</Button>
+												<Button variant="outline" size="sm">
+													<Icon icon="solar:pen-bold-duotone" size={16} />
+												</Button>
+											</div>
+										</TableCell>
+									</TableRow>
 								))}
-							</div>
-						</div>
-					</div>
+							</TableBody>
+						</Table>
+					)}
 				</CardContent>
 			</Card>
 		</div>
